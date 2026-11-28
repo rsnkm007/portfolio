@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { FaGithub, FaLinkedin, FaTwitter, FaEnvelope, FaDownload, FaAdjust, FaLeaf } from 'react-icons/fa'
+import { FaGithub, FaLinkedin, FaTwitter, FaEnvelope, FaDownload, FaAdjust, FaPalette } from 'react-icons/fa'
 import emailjs from '@emailjs/browser'
 import './App.css'
 
@@ -54,7 +54,7 @@ const stats = [['Years Exp.', 0, ''], ['Projects', 5, '+'], ['Freelancing', 2, '
 // ---------- Smooth colour change between palettes ----------
 // Every palette colour lives in a CSS variable (--b0..--b9 = the ten bands, --w* / --d* = light and dark text tints).
 // Registering them as real <color> properties lets the browser animate them, so the whole page glides from blue to
-// green (and back) instead of jumping. Browsers without support simply switch instantly.
+// coral (and back) instead of jumping. Browsers without support simply switch instantly.
 const COLOR_VARS = [
   ...Array.from({ length: 10 }, (_, i) => `--b${i}`),
   ...Array.from({ length: 8 }, (_, i) => `--w${i}`),
@@ -67,13 +67,17 @@ if (typeof window !== 'undefined' && window.CSS?.registerProperty) {
 }
 const PALETTE_MS = 1600
 
+// Elements that take part in the "section wipe" (see sectionWipe() and the VIEW TRANSITION block in App.css).
+// [selector, short name]. The header, progress bar and scroll-to-top button are included only so they stay on top.
+const VT_TARGETS = [['.marquee', 'm'], ['.s01', 's1'], ['.s02', 's2'], ['.s03', 's3'], ['.s04', 's4'], ['.s05', 's5'], ['.s06', 's6'], ['footer', 'f']]
+
 // The ten hero tiles are painted from these tables (same hex values as the CSS palettes) so they can keep their OLD
 // colour until the curtain of the NEW colour has fallen over them.
 const PALS = {
   blue: ['#0a1929', '#0f1f3d', '#172c4b', '#293a5c', '#3e5879', '#51708f', '#6f8db0', '#7a9bbd', '#9ec0d9', '#adc8da'],
-  green: ['#002408', '#00380c', '#004c11', '#006116', '#007a1a', '#009a1e', '#22b200', '#25cc00', '#7ee682', '#d2f5d6'],
+  coral: ['#2a0e05', '#4a1c0c', '#6e2b14', '#94391b', '#bf4e26', '#ff7f50', '#ff9a76', '#ffab8c', '#ffc6b3', '#ffe0d6'],
 }
-const BG_LIGHT = { blue: '#eef3f8', green: '#eefaef' }   // page background of the light theme
+const BG_LIGHT = { blue: '#eef3f8', coral: '#fff4ee' }   // page background of the light theme
 const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 
 function Counter({ to, suffix = '', pad = 0 }) {
@@ -121,10 +125,13 @@ export default function App() {
   const bar = useRef(null)
   const form = useRef(null)
   const palTimer = useRef(0)
+  const swapTimer = useRef(0)     // timers for the phone colour change
   const heroRef = useRef(null)
   const cvRef = useRef(null)
   const curtain = useRef(false)   // true while the curtain is falling (buttons wait)
   const raf = useRef(0)
+  const vtBusy = useRef(false)    // true while the section wipe / phone colour change is running (buttons wait)
+  const restoring = useRef(true)  // true while the saved scroll position is being restored after a reload
   const [active, setActive] = useState('home')
   const [top, setTop] = useState(false)
   const [sending, setSending] = useState(false)
@@ -142,10 +149,10 @@ export default function App() {
     try { localStorage.setItem('theme', theme) } catch {}
   }, [theme])
 
-  // palette: 'blue' | 'green'. Works together with the theme, so dark/light applies to both palettes.
+  // palette: 'blue' | 'coral'. Works together with the theme, so dark/light applies to both palettes.
   const [palette, setPalette] = useState(() => {
     let p = 'blue'
-    try { p = localStorage.getItem('palette') === 'green' ? 'green' : 'blue' } catch {}
+    try { p = localStorage.getItem('palette') === 'coral' ? 'coral' : 'blue' } catch {}
     document.documentElement.setAttribute('data-palette', p)
     return p
   })
@@ -155,24 +162,26 @@ export default function App() {
   }, [palette])
   // colours the hero tiles are showing right now (changes only after the curtain has covered them)
   const [heroPal, setHeroPal] = useState(palette)
-  useEffect(() => () => { clearTimeout(palTimer.current); cancelAnimationFrame(raf.current) }, [])
+  useEffect(() => () => { clearTimeout(palTimer.current); clearTimeout(swapTimer.current); cancelAnimationFrame(raf.current) }, [])
 
   // THEATRE CURTAIN: each of the ten hero tiles gets its own piece of cloth in the NEW colour. The cloths are released
   // one after another from the top and fall under gravity. Each cloth is a row of hem points (a mini physics
   // simulation: gravity, air drag so the middle billows, springs between neighbours so ripples travel along the hem,
   // wind for sway, and a stretch limit at the bottom that gives the elastic bounce). Folds (pleats) and a weighted hem
   // are shaded on top, then the folds fade out, the tile colour is swapped underneath and the canvas disappears.
-  const dropCurtain = (next) => {
+  // onSettle (optional) is called when the cloth has come to rest and starts to fade (used on phones).
+  const dropCurtain = (next, onSettle) => {
     const hero = heroRef.current, cv = cvRef.current
     const ctx = cv && cv.getContext('2d')
-    if (!hero || !ctx) { setHeroPal(next); return }
+    if (!hero || !ctx) { setHeroPal(next); onSettle?.(); return }
     curtain.current = true
     const W = hero.clientWidth, H = hero.clientHeight
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const small = window.innerWidth <= 900          // phones: lighter drawing so it stays smooth
+    const dpr = small ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr)
     cv.style.display = 'block'
 
-        const light = document.documentElement.getAttribute('data-theme') === 'light'
+    const light = document.documentElement.getAttribute('data-theme') === 'light'
     const bg = hexToRgb(light ? BG_LIGHT[next] : PALS[next][0])
     const tiles = hero.querySelectorAll('.bd')
     // colour of each cloth = the new colour of the shade that tile shows (tiles are mirrored in the light theme).
@@ -185,7 +194,7 @@ export default function App() {
       return c.map((x, n) => Math.round(x * (1 - m) + bg[n] * m))
     })
 
-    const T = 10, M = 16, N = T * M, tw = W / T      // 10 tiles, 16 hem points per tile
+    const T = 10, M = small ? 10 : 16, N = T * M, tw = W / T      // 10 tiles, 16 hem points per tile (10 on phones)
     const sc = Math.max(0.5, H / 900)                // scale the physics with the hero height
     const TS = 0.8, STEP = 1 / 240                   // slow motion, fixed physics step
     const G = 5200 * sc                              // gravity
@@ -351,7 +360,7 @@ export default function App() {
       e = Math.max(e * Math.exp(-dtSim / 0.4), Math.min(1, avgV / (1500 * sc)))
       phase += dtSim * 4 * e                           // folds only drift while the cloth is moving
 
-      if (!settleAt && ((simT > 1900 && minY > H - 40 && avgV < 60 * sc) || simT > 7000)) settleAt = now
+      if (!settleAt && ((simT > 1900 && minY > H - 40 && avgV < 60 * sc) || simT > 7000)) { settleAt = now; onSettle?.() }
       let fade = 1
       if (settleAt) {                                  // at rest: folds and shadows fade, so the swap is invisible
         const p = Math.min((now - settleAt) / 700, 1)
@@ -364,19 +373,128 @@ export default function App() {
     raf.current = requestAnimationFrame(frame)
   }
 
-  const switchPalette = () => {
-    if (curtain.current) return                        // wait for the curtain to finish
-    const next = palette === 'blue' ? 'green' : 'blue'
+  // SECTION WIPE: when the palette or the theme changes, the new colours sweep across every block below the hero
+  // (marquee, About ... Contact, footer) with a slanted wipe, one block after another from the top of the screen.
+  // It uses the browser's View Transitions API: the old look of each block stays underneath while the new look is
+  // revealed on top. Returns false when the browser has no support (or the user prefers reduced motion), and the
+  // caller then falls back to the plain colour fade.
+  const sectionWipe = (change) => {
     const root = document.documentElement
-    // the rest of the page glides to the new colours; every other transition pauses meanwhile so nothing lags behind
+    if (!document.startViewTransition || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false
+    const vh = window.innerHeight
+    // blocks that are on screen start first (top to bottom, 120ms apart); blocks out of sight need no delay
+    const seen = VT_TARGETS
+      .map(([sel, k]) => { const el = document.querySelector(sel); return { k, r: el ? el.getBoundingClientRect() : null } })
+      .filter(({ r }) => r && r.bottom > 0 && r.top < vh)
+      .sort((a, b) => a.r.top - b.r.top)
+    VT_TARGETS.forEach(([, k]) => root.style.setProperty(`--vd-${k}`, '0ms'))
+    seen.forEach(({ k }, i) => root.style.setProperty(`--vd-${k}`, `${i * 120}ms`))
+    root.classList.add('vt-run')
+    vtBusy.current = true
+    const done = () => {
+      root.classList.remove('vt-run')
+      VT_TARGETS.forEach(([, k]) => root.style.removeProperty(`--vd-${k}`))
+      vtBusy.current = false
+    }
+    try {
+      const vt = document.startViewTransition(() => { change() })
+      vt.finished.then(done, done)
+    } catch { done(); return false }
+    return true
+  }
+
+  // PHONES: the section wipe is only used on bigger screens. On a phone the hero text fades out, the colours change
+  // (tiles flip / curtain falls / sections glide) and the text fades back in once the hero has settled, so the text
+  // never shows the new colour on top of the old tiles.
+  const isPhone = () => window.matchMedia?.('(max-width: 900px)').matches
+  const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+  const showHero = () => {
+    document.documentElement.classList.remove('hero-swap')
+    clearTimeout(swapTimer.current)
+    swapTimer.current = setTimeout(() => { vtBusy.current = false }, 350)
+  }
+  const phoneSwap = (change) => {
+    vtBusy.current = true
+    document.documentElement.classList.add('hero-swap')
+    clearTimeout(swapTimer.current)
+    swapTimer.current = setTimeout(change, 300)
+  }
+
+  // palette change without View Transitions: colours glide, and the curtain falls over the hero
+  const glidePalette = (next, onSettle) => {
+    const root = document.documentElement
     root.style.transition = COLOR_VARS.map((v) => `${v} ${PALETTE_MS}ms cubic-bezier(.4,0,.2,1)`).join(',')
     root.classList.add('pal-anim')
     clearTimeout(palTimer.current)
     palTimer.current = setTimeout(() => root.classList.remove('pal-anim'), PALETTE_MS + 150)
     setPalette(next)
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) setHeroPal(next)
-    else dropCurtain(next)
+    if (reducedMotion()) { setHeroPal(next); onSettle?.() }
+    else dropCurtain(next, onSettle)
   }
+
+  const switchTheme = () => {
+    if (curtain.current || vtBusy.current) return
+    const next = theme === 'dark' ? 'light' : 'dark'
+    if (isPhone() && !reducedMotion()) {
+      phoneSwap(() => {
+        document.documentElement.setAttribute('data-theme', next)
+        setTheme(next)
+        swapTimer.current = setTimeout(showHero, 1500)   // tiles have finished flipping
+      })
+      return
+    }
+    const apply = () => { document.documentElement.setAttribute('data-theme', next); flushSync(() => setTheme(next)) }
+    if (!sectionWipe(apply)) setTheme(next)
+  }
+
+  const switchPalette = () => {
+    if (curtain.current || vtBusy.current) return
+    const next = palette === 'blue' ? 'coral' : 'blue'
+    const root = document.documentElement
+    if (isPhone() && !reducedMotion()) { phoneSwap(() => glidePalette(next, showHero)); return }
+    // preferred: the sections wipe to the new colours while the curtain falls over the hero
+    const apply = () => { root.setAttribute('data-palette', next); flushSync(() => setPalette(next)); dropCurtain(next) }
+    root.style.transition = ''
+    if (sectionWipe(apply)) return
+    // fallback (no View Transitions): the rest of the page glides to the new colours
+    glidePalette(next)
+  }
+
+  // KEEP THE SCROLL POSITION ON RELOAD: the page is put straight back (instantly, no smooth scrolling) where it was.
+  // It is re-applied once the fonts / images have loaded (they can change the page height), and stops as soon as
+  // the visitor scrolls or touches the page, or after 1.5s.
+  useEffect(() => {
+    try { if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual' } catch {}
+    let saved = 0
+    try { saved = parseInt(sessionStorage.getItem('scrollY') || '0', 10) || 0 } catch {}
+    const events = ['wheel', 'touchstart', 'keydown', 'mousedown']
+    let stop = false, timer = 0
+    const restore = () => { if (!stop && saved > 0) window.scrollTo({ top: saved, left: 0, behavior: 'instant' }) }
+    const finish = () => {
+      stop = true; restoring.current = false
+      events.forEach((ev) => window.removeEventListener(ev, finish))
+      window.removeEventListener('load', restore)
+    }
+    const save = () => {
+      if (restoring.current) return
+      try { sessionStorage.setItem('scrollY', String(Math.round(window.scrollY))) } catch {}
+    }
+    if (saved > 0) {
+      events.forEach((ev) => window.addEventListener(ev, finish, { passive: true }))
+      window.addEventListener('load', restore)
+      restore()
+      requestAnimationFrame(restore)
+      document.fonts?.ready?.then(restore)
+      timer = setTimeout(finish, 1500)
+    } else restoring.current = false
+    window.addEventListener('scroll', save, { passive: true })
+    window.addEventListener('pagehide', save)
+    return () => {
+      clearTimeout(timer); finish()
+      window.removeEventListener('scroll', save); window.removeEventListener('pagehide', save)
+    }
+  }, [])
 
   useEffect(() => { emailjs.init({ publicKey: 'cthc9fnb-RXexLO8L' }) }, [])
 
@@ -442,8 +560,8 @@ export default function App() {
         <div className="right">
           <span className="avail"><i />Available for work</span>
           <div className="btns">
-            <button className="theme-btn" onClick={() => { if (!curtain.current) setTheme(theme === 'dark' ? 'light' : 'dark') }} aria-label="Switch light and dark theme" title="Light / dark"><FaAdjust /></button>
-            <button className="theme-btn pal-btn" onClick={switchPalette} aria-pressed={palette === 'green'} aria-label={palette === 'blue' ? 'Switch to green colours' : 'Switch to blue colours'} title={palette === 'blue' ? 'Green colours' : 'Blue colours'}><FaLeaf /></button>
+            <button className="theme-btn" onClick={switchTheme} aria-label="Switch light and dark theme" title="Light / dark"><FaAdjust /></button>
+            <button className="theme-btn pal-btn" onClick={switchPalette} aria-pressed={palette === 'coral'} aria-label={palette === 'blue' ? 'Switch to coral colours' : 'Switch to blue colours'} title={palette === 'blue' ? 'Coral colours' : 'Blue colours'}><FaPalette /></button>
           </div>
         </div>
       </header>

@@ -4,7 +4,7 @@
 
 /* =====================================================================================================
    PALETTES (two axes that work together):
-     data-palette = blue | green      -> which colours are used
+     data-palette = blue | coral      -> which colours are used
      data-theme   = dark | light      -> how they are arranged (dark ramp down the page, or light ramp)
    --b0..--b9 are the ten bands, dark -> light. --w* are light text tints, --d* are dark text tints.
    App.jsx registers these as <color> properties, so switching palette animates smoothly.
@@ -15,13 +15,13 @@
   --w0: #f4f8fc; --w1: #eaf2f8; --w2: #b4c6da; --w3: #d3e0ee; --w4: #cfe6f6; --w5: #bfe0f6; --w6: #eef3f8; --w7: #8ea3c4;
   --d2: #1b3150; --d3: #173a63; --d4: #0a2a52; --d5: #10243d;
 }
-/* GREEN: built from the five greens of the reference image (#009a1e, #22b200, #25cc00, #7ee682, #d2f5d6),
-   with four deeper shades of the same hue below them so the ramp runs dark -> light like the blue one */
-:root[data-palette="green"] {
-  --b0: #002408; --b1: #00380c; --b2: #004c11; --b3: #006116; --b4: #007a1a;
-  --b5: #009a1e; --b6: #22b200; --b7: #25cc00; --b8: #7ee682; --b9: #d2f5d6;
-  --w0: #f4fff5; --w1: #ecfbee; --w2: #a8dcb0; --w3: #d2f5d6; --w4: #bff5c6; --w5: #a6f7b0; --w6: #eefaef; --w7: #7fc28b;
-  --d2: #003d0e; --d3: #004c11; --d4: #005a14; --d5: #002d0a;
+/* CORAL: built from the five coral tints of the reference image (#ff7f50, #ff9a76, #ffab8c, #ffc6b3, #ffe0d6),
+   with five deeper shades of the same hue below them so the ramp runs dark -> light like the blue one */
+:root[data-palette="coral"] {
+  --b0: #2a0e05; --b1: #4a1c0c; --b2: #6e2b14; --b3: #94391b; --b4: #bf4e26;
+  --b5: #ff7f50; --b6: #ff9a76; --b7: #ffab8c; --b8: #ffc6b3; --b9: #ffe0d6;
+  --w0: #fff8f4; --w1: #fff0e9; --w2: #ecbfac; --w3: #ffdccf; --w4: #ffd2c0; --w5: #ffc4ad; --w6: #fff4ee; --w7: #d9937a;
+  --d2: #5a2412; --d3: #6e2a12; --d4: #7a2d10; --d5: #3d1608;
 }
 
 :root {
@@ -317,7 +317,7 @@ footer b { color: var(--fink); }
      tiles change: dark text over the light tiles, white text over the dark tiles.
      --cut = how far across the screen the dark text runs (40% = first 4 tiles, 50% = first 5 tiles). */
   :root[data-theme="light"] { --cut: 40%; }
-  :root[data-theme="light"][data-palette="green"] { --cut: 50%; }
+  :root[data-theme="light"][data-palette="coral"] { --cut: 50%; }
 
   :root[data-theme="light"] :is(.status, h1, .role, .lead) {
     background: linear-gradient(to right, var(--b0) 0 var(--cut), #ffffff var(--cut) 100%) no-repeat;

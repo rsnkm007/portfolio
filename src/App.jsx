@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { FaGithub, FaLinkedin, FaTwitter, FaEnvelope, FaDownload, FaAdjust, FaEye } from 'react-icons/fa'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { FaGithub, FaLinkedin, FaTwitter, FaEnvelope, FaDownload, FaAdjust, FaLeaf } from 'react-icons/fa'
 import emailjs from '@emailjs/browser'
 import './App.css'
 
@@ -30,17 +31,15 @@ const jobs = [
   { logo: 'TB', period: 'Mar 2024 – May 2024', role: 'Full Stack Web Developer Intern', company: 'TekkyBench · Internship', big: 3, unit: 'Months',
     desc: 'Built a Fashion E-commerce web application with user authentication, product catalog, shopping cart, order tracking, and an admin dashboard.',
     tags: ['React.js', 'Node.js', 'JavaScript', 'HTML/CSS', 'MySQL'],
-    links: [
-      ['Certification', 'https://drive.google.com/file/d/1E6Qc3uhSIXRm_SQ-qI4DxLxJUlbRlTBi/view?usp=drive_link'],
-    ] },
+    links: [['Certification', 'https://drive.google.com/file/d/1E6Qc3uhSIXRm_SQ-qI4DxLxJUlbRlTBi/view?usp=drive_link']] },
 ]
 
 const projects = [
-  { icon: '🌿', title: 'Plant Website', genre: 'Lifestyle', link: 'https://rsnkm007.github.io/plant/', desc: 'Modern, responsive plant-themed website with an elegant interface, smooth animations and interactive components.', tags: ['React.js', 'JavaScript', 'HTML/CSS'] },
-  { icon: '🛒', title: 'E-Commerce Platform', genre: 'Shopping', desc: 'Fashion e-commerce with browsing, cart, secure checkout, authentication, order tracking and an admin dashboard.', tags: ['React.js', 'Node.js', 'UI/UX Design'] },
-  { icon: '🩺', title: 'Doctor Appointment System', genre: 'Medical', desc: 'Appointment booking with authentication, scheduling and admin controls. React, Node.js and MySQL.', tags: ['React.js', 'Node.js', 'MySQL'] },
-  { icon: '🏫', title: 'Student Review Management', genre: 'Education', desc: 'System for submitting and managing teacher reviews with CRUD operations and form validation.', tags: ['Python', 'Flask', 'SQLite'] },
-  { icon: '🩸', title: 'Blood Bank Management', genre: 'Health', desc: 'Streamlines blood inventory, donor tracking and recipient coordination with roles and reporting.', tags: ['PHP', 'HTML/CSS', 'MySQL'] },
+  { icon: '🌿', title: 'Plant Website', genre: 'Lifestyle', link: 'https://rsnkm007.github.io/plant/', desc: 'A responsive, plant-themed website with a calm interface, smooth animations and interactive components.', tags: ['React.js', 'JavaScript', 'HTML/CSS'] },
+  { icon: '🛒', title: 'E-Commerce Platform', genre: 'Shopping', desc: 'Fashion store with product browsing, cart, secure checkout, authentication, order tracking and an admin dashboard.', tags: ['React.js', 'Node.js', 'UI/UX Design'] },
+  { icon: '🩺', title: 'Doctor Appointment System', genre: 'Medical', desc: 'Appointment booking with authentication, scheduling and admin controls, built on React, Node.js and MySQL.', tags: ['React.js', 'Node.js', 'MySQL'] },
+  { icon: '🏫', title: 'Student Review Management', genre: 'Education', desc: 'Submit and manage teacher reviews with full CRUD operations and form validation.', tags: ['Python', 'Flask', 'SQLite'] },
+  { icon: '🩸', title: 'Blood Bank Management', genre: 'Health', desc: 'Manages blood inventory, donor tracking and recipient coordination with roles and reporting.', tags: ['PHP', 'HTML/CSS', 'MySQL'] },
 ]
 
 const edu = [
@@ -52,17 +51,30 @@ const edu = [
 const certs = [['🎓', 'Software Engineering', 'Infosys Springboard', '2025'], ['☕', 'Java Badge', 'Oracle', '2026']]
 const stats = [['Years Exp.', 0, ''], ['Projects', 5, '+'], ['Freelancing', 2, '+'], ['Technologies', 12, '+'], ['Certifications', 2, '']]
 
-const NAME = 'Nanda Kumar.'
-
-// Every letter of the name is a plain inline element holding the REAL letter (no overlay, no copy).
-// During the intro, when the "i" dot starts bouncing, ALL letters start filling with colour at the same moment,
-// inside the real letters, and each letter fills from a different starting point
-// (v0..v5: left, right, bottom, top, centre, top-left corner).
-function NameLetters() {
-  return NAME.split('').map((c, i) =>
-    c === ' ' ? ' ' : <em className={`lt v${i % 6}`} key={i}>{c}</em>
-  )
+// ---------- Smooth colour change between palettes ----------
+// Every palette colour lives in a CSS variable (--b0..--b9 = the ten bands, --w* / --d* = light and dark text tints).
+// Registering them as real <color> properties lets the browser animate them, so the whole page glides from blue to
+// green (and back) instead of jumping. Browsers without support simply switch instantly.
+const COLOR_VARS = [
+  ...Array.from({ length: 10 }, (_, i) => `--b${i}`),
+  ...Array.from({ length: 8 }, (_, i) => `--w${i}`),
+  '--d2', '--d3', '--d4', '--d5',
+]
+if (typeof window !== 'undefined' && window.CSS?.registerProperty) {
+  COLOR_VARS.forEach((name) => {
+    try { window.CSS.registerProperty({ name, syntax: '<color>', inherits: true, initialValue: '#000000' }) } catch {}
+  })
 }
+const PALETTE_MS = 1600
+
+// The ten hero tiles are painted from these tables (same hex values as the CSS palettes) so they can keep their OLD
+// colour until the curtain of the NEW colour has fallen over them.
+const PALS = {
+  blue: ['#0a1929', '#0f1f3d', '#172c4b', '#293a5c', '#3e5879', '#51708f', '#6f8db0', '#7a9bbd', '#9ec0d9', '#adc8da'],
+  green: ['#002408', '#00380c', '#004c11', '#006116', '#007a1a', '#009a1e', '#22b200', '#25cc00', '#7ee682', '#d2f5d6'],
+}
+const BG_LIGHT = { blue: '#eef3f8', green: '#eefaef' }   // page background of the light theme
+const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 
 function Counter({ to, suffix = '', pad = 0 }) {
   const [n, setN] = useState(0)
@@ -70,8 +82,7 @@ function Counter({ to, suffix = '', pad = 0 }) {
   useEffect(() => {
     let raf = 0, shown = false
     const run = () => {
-      cancelAnimationFrame(raf)
-      const start = performance.now(), dur = 1600
+      const start = performance.now(), dur = 1500
       const step = (t) => {
         const p = Math.min((t - start) / dur, 1)
         setN(Math.round(to * (1 - Math.pow(1 - p, 3))))
@@ -79,7 +90,6 @@ function Counter({ to, suffix = '', pad = 0 }) {
       }
       raf = requestAnimationFrame(step)
     }
-    // counts up when it enters the screen, resets once it has fully left, so it plays again next time
     const o = new IntersectionObserver(([e]) => {
       if (e.intersectionRatio >= 0.4 && !shown) { shown = true; run() }
       else if (e.intersectionRatio === 0 && shown) { shown = false; cancelAnimationFrame(raf); setN(0) }
@@ -90,353 +100,284 @@ function Counter({ to, suffix = '', pad = 0 }) {
   return <span ref={ref}>{String(n).padStart(pad, '0')}{suffix}</span>
 }
 
-function glow(e) {
-  const c = e.currentTarget, r = c.getBoundingClientRect()
-  const x = e.clientX - r.left, y = e.clientY - r.top
-  c.style.transform = `perspective(900px) rotateX(${((y - r.height / 2) / r.height) * -3}deg) rotateY(${((x - r.width / 2) / r.width) * 3}deg) translateY(-4px)`
-  c.style.setProperty('--gx', `${x}px`)
-  c.style.setProperty('--gy', `${y}px`)
-}
-const fx = { onMouseMove: glow, onMouseLeave: (e) => (e.currentTarget.style.transform = '') }
-
-function Sec({ id, eyebrow, title, children }) {
+// Section with a vertical rail (number + rotated label) beside horizontal content.
+// The class "s01".."s06" gives each section its own step of the colour ramp (see App.css).
+function Sec({ id, n, eyebrow, title, light, children }) {
   return (
-    <section id={id}>
-      <div className="wrap">
-        <p className="eyebrow reveal">{eyebrow}</p>
-        <h2 className="reveal">{title}</h2>
-        {children}
+    <section id={id} className={`sec s${n} ${light ? 'light' : ''}`}>
+      <div className="wrap sec-grid">
+        <div className="rail rv"><b>{n}</b><span>{eyebrow}</span><i /></div>
+        <div className="body">
+          <h2 className="rv">{title}</h2>
+          {children}
+        </div>
       </div>
     </section>
   )
 }
 
-// ---------- Showcase animations: word splitting, hero scroll progress, word highlight ----------
-// wrap each word of an element in a span (once)
-function split(el, wrap) {
-  if (el.dataset.split) return []
-  el.dataset.split = '1'
-  const text = el.textContent.trim()
-  el.setAttribute('aria-label', text)
-  el.textContent = ''
-  return text.split(/\s+/).map((word, i) => {
-    const outer = document.createElement('span')
-    outer.setAttribute('aria-hidden', 'true')
-    const inner = wrap(outer, i)
-    inner.textContent = word
-    el.append(outer, ' ')
-    return outer
-  })
-}
-
-function useShowcase() {
-  useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    const root = document.documentElement
-    const mq = window.matchMedia('(min-width: 1025px) and (hover: hover) and (pointer: fine)')
-
-    // 1. headings: words rise out of a mask, one after another
-    document.querySelectorAll('h2').forEach((h) => {
-      if (h.classList.contains('edu-h2') && mq.matches) return
-      split(h, (outer, i) => {
-        outer.className = 'w'
-        const inner = document.createElement('i')
-        inner.style.setProperty('--i', i)
-        outer.append(inner)
-        return inner
-      })
-    })
-
-    // 2. About text: words light up as you scroll (Apple-style)
-    const groups = [...document.querySelectorAll('.about p')].map((p) => ({
-      p,
-      words: split(p, (outer) => { outer.className = 'wd'; return outer }),
-    }))
-
-    // 3. tags pop in one after another
-    document.querySelectorAll('.tags').forEach((g) =>
-      g.querySelectorAll('.tag').forEach((t, i) => t.style.setProperty('--t', i))
-    )
-
-    // 4. scroll progress: hero parallax + word highlight + education zoom-settle
-    const hero = document.getElementById('home')
-    const eduIntro = document.querySelector('.edu-intro')
-    const eduTitle = document.querySelector('.edu-title')
-    let ticking = false
-
-    // The zoom/torch effect only runs on laptops/desktops (wide screen + mouse). Phones and tablets use the same
-    // reveal as the other sections (scaling the title up there made the browser zoom the whole page out).
-    // measured once (and on resize) instead of on every scroll frame, to avoid layout thrashing
-    let tw = 0, stageLeft = 0, stageH = 0, introH = 0, lastP = -1
-    const measure = () => {
-      if (!eduIntro || !eduTitle) return
-      const stage = eduIntro.firstElementChild
-      tw = eduTitle.offsetWidth
-      stageH = stage.offsetHeight
-      introH = eduIntro.offsetHeight
-      stageLeft = stage.getBoundingClientRect().left
-      lastP = -1
-    }
-    measure()
-    document.fonts?.ready.then(() => { measure(); onScroll() })
-
-    const update = () => {
-      ticking = false
-      const vh = window.innerHeight
-
-      // education intro: title starts zoomed to full screen, settles to normal size,
-      // while a torch of light sweeps left and right across it
-      if (eduIntro && eduTitle && mq.matches && tw) {
-        const stage = eduIntro.firstElementChild
-        const range = Math.max(introH - stageH, 1)
-        const raw = Math.min(Math.max((vh * 0.18 - eduIntro.getBoundingClientRect().top) / range, 0), 1)
-        const p = Math.min(Math.max((raw - 0.08) / 0.82, 0), 1)   // short hold, then settle
-        if (p !== lastP) {                                         // nothing changed -> no style work
-          lastP = p
-          const e = p * p * (3 - 2 * p)                            // smooth ease
-          const ez = 1 - e                                         // 1 = zoomed, 0 = settled
-          const sMax = Math.min((document.documentElement.clientWidth * 0.92) / tw, 3.4)
-          const ex = document.documentElement.clientWidth / 2 - (sMax * tw) / 2 - stageLeft
-          stage.style.setProperty('--ez', ez.toFixed(3))
-          stage.style.setProperty('--es', (1 + (sMax - 1) * ez).toFixed(3))
-          stage.style.setProperty('--ex', `${(ex * ez).toFixed(1)}px`)
-          stage.style.setProperty('--tx', `${(50 + 60 * Math.sin(p * Math.PI * 3)).toFixed(1)}%`)  // torch position
-        }
-      }
-
-      const hp = hero ? Math.min(Math.max(window.scrollY / (hero.offsetHeight * 0.8), 0), 1) : 0
-      root.style.setProperty('--hp', hp.toFixed(3))
-      groups.forEach(({ p, words }) => {
-        if (!words.length) return
-        const r = p.getBoundingClientRect()
-        const prog = Math.min(Math.max((vh * 0.95 - r.top) / (vh * 0.3), 0), 1)
-        const n = Math.round(prog * words.length)
-        words.forEach((w, i) => w.classList.toggle('lit', i < n))
-      })
-    }
-    const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(update) } }
-    let lastW = window.innerWidth
-    const onResize = () => {
-      // phones fire "resize" whenever the URL bar shows/hides while scrolling; only re-measure on a real width change
-      if (window.innerWidth === lastW) return
-      lastW = window.innerWidth
-      measure()
-      onScroll()
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onResize)
-    update()
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [])
-}
-
-// ---------- Remember scroll position across refreshes ----------
-const SCROLL_KEY = 'portfolio-scroll-y'
-const getSavedScroll = () => {
-  try { return Number(sessionStorage.getItem(SCROLL_KEY)) || 0 } catch { return 0 }
-}
-// we restore the position ourselves (the browser's own restore fires too late and conflicts with the intro)
-if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
-  window.history.scrollRestoration = 'manual'
-}
-
-function useScrollMemory() {
-  // restore (runs before paint, so there's no flash from the top)
-  useLayoutEffect(() => {
-    const saved = getSavedScroll()
-    if (saved <= 40) return
-    let userMoved = false
-    const stop = () => { userMoved = true }
-    const evts = ['wheel', 'touchstart', 'keydown', 'mousedown']
-    evts.forEach((ev) => window.addEventListener(ev, stop, { passive: true, once: true }))
-    const restore = () => { if (!userMoved) window.scrollTo({ top: saved, behavior: 'instant' }) }
-    restore()
-    // page height can change once fonts/images load, so re-apply (unless the user already scrolled)
-    window.addEventListener('load', restore, { once: true })
-    document.fonts?.ready.then(restore)
-    const t = setTimeout(restore, 400)
-    return () => {
-      clearTimeout(t)
-      window.removeEventListener('load', restore)
-      evts.forEach((ev) => window.removeEventListener(ev, stop))
-    }
-  }, [])
-
-  // save
-  useEffect(() => {
-    let ticking = false
-    const save = () => {
-      ticking = false
-      try { sessionStorage.setItem(SCROLL_KEY, String(Math.round(window.scrollY))) } catch {}
-    }
-    const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(save) } }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('pagehide', save)
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('pagehide', save)
-    }
-  }, [])
-}
-
-// ---------- Intro: the dot of the "i" in "Hi" starts as a full-screen circle, zooms out to its real size and
-// settles in its place. Then the whole page loads in while the dot bounces up and settles back.
-// At that same moment ("land") every letter of the name starts filling with colour (see .lt in App.css). ----------
-function useIntro() {
-  useLayoutEffect(() => {
-    const root = document.documentElement
-    // skip the intro if the user was scrolled down before refreshing (their position is restored instead)
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || getSavedScroll() > 40) return
-    window.scrollTo({ top: 0, behavior: 'instant' })
-    root.classList.add('intro')
-    let off = false, started = false, landed = false
-    const timers = []
-    const later = (fn, ms) => timers.push(setTimeout(fn, ms))
-    const finish = () => { timers.forEach(clearTimeout); root.classList.remove('intro', 'go', 'land', 'done') }
-    const land = () => {            // dot has settled: load the whole page, bounce the dot AND fill the name, together
-      if (landed || off) return
-      landed = true
-      root.classList.add('land')
-      later(done, 1700)             // safety net if the bounce's animationend never fires
-      later(finish, 2800)           // let the content + name-fill animations play out, then clean up
-    }
-    const done = () => root.classList.add('done')   // bounce finished: hand over to the real dot
-    const begin = () => {
-      if (off || started) return
-      started = true
-      const dot = document.querySelector('.i-dot')
-      const ov = document.querySelector('.intro-dot')
-      if (!dot || !ov) { finish(); return }
-      const r = dot.getBoundingClientRect()
-      const d = r.width
-      const vw = root.clientWidth, vh = window.innerHeight
-      const fcx = r.left + d / 2, fcy = r.top - 24 + d / 2                 // h1 still sits 24px low while fading in
-      const W = 2 * Math.hypot(Math.max(fcx, vw - fcx), Math.max(fcy, vh - fcy)) + 40   // big enough to flood the screen
-      const sf = d / W                                                     // the dot's real size
-      const set = (k, v) => ov.style.setProperty(k, v)
-      set('--W', `${W}px`)
-      set('--tx', `${fcx - W / 2}px`); set('--ty', `${fcy - W / 2}px`)    // centred exactly on the "i" dot
-      set('--sf', sf.toFixed(6))
-      set('--bh', `${Math.max(56, d * 5).toFixed(0)}px`)               // bounce height
-      set('--s1', Math.pow(sf, 0.25).toFixed(6)); set('--s2', Math.pow(sf, 0.5).toFixed(6)); set('--s3', Math.pow(sf, 0.75).toFixed(6))
-      void ov.offsetWidth
-      root.classList.add('go')
-      ov.addEventListener('animationend', (e) => { if (e.animationName === 'dot-s') land(); else if (e.animationName === 'dot-b') done() })
-      later(land, 2400)             // safety net if animationend never fires
-    }
-    const run = () => (document.fonts?.load ? document.fonts.load('800 1em "Plus Jakarta Sans"', 'Hı').catch(() => {}) : Promise.resolve()).then(() => requestAnimationFrame(begin))
-    if (document.readyState === 'complete') run()
-    else window.addEventListener('load', run, { once: true })
-    later(begin, 3000)
-    return () => { off = true; finish() }
-  }, [])
-}
-
 export default function App() {
-  useScrollMemory()
-  useShowcase()
-  useIntro()
   const typed = useRef(null)
-  const hero = useRef(null)
   const bar = useRef(null)
   const form = useRef(null)
+  const palTimer = useRef(0)
+  const heroRef = useRef(null)
+  const cvRef = useRef(null)
+  const curtain = useRef(false)   // true while the curtain is falling (buttons wait)
+  const raf = useRef(0)
   const [active, setActive] = useState('home')
   const [top, setTop] = useState(false)
   const [sending, setSending] = useState(false)
 
-  // themes: 'normal' | 'flip' (colours swapped) | 'contrast' (black & white)
+  // theme: 'dark' | 'light'. The attribute is set right here (before first paint) so a saved
+  // light theme never plays the hero flip on page load.
   const [theme, setTheme] = useState(() => {
-    try {
-      const t = localStorage.getItem('theme')
-      if (['normal', 'flip', 'contrast'].includes(t)) return t
-      return localStorage.getItem('invert') === '1' ? 'flip' : 'normal'
-    } catch { return 'normal' }
+    let t = 'dark'
+    try { t = localStorage.getItem('theme') === 'light' ? 'light' : 'dark' } catch {}
+    document.documentElement.setAttribute('data-theme', t)
+    return t
   })
-  const lastBase = useRef(theme === 'contrast' ? 'normal' : theme)
-  const glitchTimers = useRef([])
-  const busy = useRef(false)
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
     try { localStorage.setItem('theme', theme) } catch {}
   }, [theme])
-  useEffect(() => () => glitchTimers.current.forEach(clearTimeout), [])
 
-  // wavy ripple between themes: the new theme spreads out from the button with a rippling edge
-  const smoothSwap = (target, origin) => {
-    const root = document.documentElement
-    const apply = () => { root.setAttribute('data-theme', target); setTheme(target) }
-    if (!document.startViewTransition) {
-      root.classList.add('theme-fade')
-      apply()
-      setTimeout(() => root.classList.remove('theme-fade'), 900)
-      return
-    }
-    const W = window.innerWidth, H = window.innerHeight
-    const x = origin?.x ?? W - 60, y = origin?.y ?? 40
-    const R = Math.hypot(Math.max(x, W - x), Math.max(y, H - y))
-    const DUR = 3200
-    const vt = document.startViewTransition(apply)
-    vt.ready.then(() => {
-      const style = document.createElement('style')
-      document.head.append(style)
-      const t0 = performance.now()
-      const frame = (now) => {
-        const p = Math.min((now - t0) / DUR, 1)
-        const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
-        const base = R * 1.2 * ease
-        const amp = R * 0.045 * Math.sin(Math.PI * p)   // wave height grows then settles
-        const pts = []
-        for (let i = 0; i < 72; i++) {
-          const a = (i / 72) * Math.PI * 2
-          const rr = base + amp * Math.sin(a * 6 + p * 16)
-          pts.push(`${(x + rr * Math.cos(a)).toFixed(1)}px ${(y + rr * Math.sin(a)).toFixed(1)}px`)
-        }
-        style.textContent = `::view-transition-new(root){clip-path:polygon(${pts.join(',')})}`
-        if (p < 1) requestAnimationFrame(frame)
+  // palette: 'blue' | 'green'. Works together with the theme, so dark/light applies to both palettes.
+  const [palette, setPalette] = useState(() => {
+    let p = 'blue'
+    try { p = localStorage.getItem('palette') === 'green' ? 'green' : 'blue' } catch {}
+    document.documentElement.setAttribute('data-palette', p)
+    return p
+  })
+  useEffect(() => {
+    document.documentElement.setAttribute('data-palette', palette)
+    try { localStorage.setItem('palette', palette) } catch {}
+  }, [palette])
+  // colours the hero tiles are showing right now (changes only after the curtain has covered them)
+  const [heroPal, setHeroPal] = useState(palette)
+  useEffect(() => () => { clearTimeout(palTimer.current); cancelAnimationFrame(raf.current) }, [])
+
+  // THEATRE CURTAIN: each of the ten hero tiles gets its own piece of cloth in the NEW colour. The cloths are released
+  // one after another from the top and fall under gravity. Each cloth is a row of hem points (a mini physics
+  // simulation: gravity, air drag so the middle billows, springs between neighbours so ripples travel along the hem,
+  // wind for sway, and a stretch limit at the bottom that gives the elastic bounce). Folds (pleats) and a weighted hem
+  // are shaded on top, then the folds fade out, the tile colour is swapped underneath and the canvas disappears.
+  const dropCurtain = (next) => {
+    const hero = heroRef.current, cv = cvRef.current
+    const ctx = cv && cv.getContext('2d')
+    if (!hero || !ctx) { setHeroPal(next); return }
+    curtain.current = true
+    const W = hero.clientWidth, H = hero.clientHeight
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr)
+    cv.style.display = 'block'
+
+    const light = document.documentElement.getAttribute('data-theme') === 'light'
+    const phone = window.innerWidth <= 900
+    const bg = hexToRgb(light ? BG_LIGHT[next] : PALS[next][0])
+    // colour of each cloth = the new colour of the shade that tile shows (tiles are mirrored in the light theme)
+    const base = Array.from({ length: 10 }, (_, i) => {
+      const c = hexToRgb(PALS[next][light ? 9 - i : i])
+      const m = phone && i >= 5 ? 0.45 : 0            // phones show the right-hand tiles faded (see App.css)
+      return c.map((x, n) => Math.round(x * (1 - m) + bg[n] * m))
+    })
+
+    const T = 10, M = 16, N = T * M, tw = W / T      // 10 tiles, 16 hem points per tile
+    const sc = Math.max(0.5, H / 900)                // scale the physics with the hero height
+    const TS = 0.8, STEP = 1 / 240                   // slow motion, fixed physics step
+    const G = 5200 * sc                              // gravity
+    const DRAG = 7.7e-4 / sc                         // air drag (limits the speed, billows the middle)
+    const KC = 900, KD = 6, AIR = 0.5                // neighbour spring, neighbour damping, air friction
+    const WIND = 1100 * sc                           // sway while falling
+    const KS = 2200, CT = 22                         // stretch limit at the bottom: spring + damping (the bounce)
+    const LMAX = H + 4                               // length of the cloth, a hair longer than the hero
+
+    const y = new Float32Array(N), v = new Float32Array(N), acc = new Float32Array(N)
+    // released tile by tile, left to right (a little tilt inside each tile so it unfurls instead of dropping flat)
+    const delay = Float32Array.from({ length: N }, (_, k) => 80 + Math.floor(k / M) * 130 + ((k % M) / (M - 1)) * 70)
+
+    const tk = Array.from({ length: T }, (_, i) => 1 + 0.06 * Math.sin(i * 7.3 + 1))   // each cloth weighs a touch differently
+
+    const step = (dt, tms) => {
+      const wind = WIND * Math.exp(-tms / 1500)
+      for (let k = 0; k < N; k++) {
+        if (tms < delay[k]) { acc[k] = 0; continue }
+        const i = (k / M) | 0, j = k % M, u = j / (M - 1)
+        const l = j > 0 ? k - 1 : k, r = j < M - 1 ? k + 1 : k   // neighbours inside the same tile only
+        let f = G * tk[i] * (1 + 0.04 * Math.sin(k * 0.9))
+        f += KC * (y[l] + y[r] - 2 * y[k])
+        f += KD * (v[l] + v[r] - 2 * v[k])
+        f -= DRAG * v[k] * Math.abs(v[k]) * (0.8 + 0.4 * Math.sin(Math.PI * u))
+        f -= AIR * v[k]
+        f += wind * (Math.sin(u * Math.PI * 1.6 - tms * 0.006 + i * 1.3) * 0.7 + Math.sin(u * Math.PI * 3.1 + tms * 0.01 + i) * 0.3)
+        if (y[k] > LMAX) f += -KS * (y[k] - LMAX) - CT * v[k]
+        acc[k] = f
       }
-      requestAnimationFrame(frame)
-      // old page drifts back slightly so the change feels like a shift
-      root.animate(
-        { transform: ['scale(1)', 'scale(.965)'], filter: ['brightness(1)', 'brightness(.85)'] },
-        { duration: DUR, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards', pseudoElement: '::view-transition-old(root)' }
-      )
-      vt.finished.finally(() => style.remove())
-    }).catch(() => {})
+      for (let k = 0; k < N; k++) {
+        if (tms < delay[k]) continue
+        v[k] += acc[k] * dt
+        y[k] += v[k] * dt
+        if (y[k] < 0) { y[k] = 0; if (v[k] < 0) v[k] = 0 }
+      }
+    }
+
+    // fine vertical thread texture (velvet pile), made once
+    const tex = document.createElement('canvas')
+    tex.width = 128; tex.height = 8
+    const tc = tex.getContext('2d')
+    for (let x = 0; x < 128; x++) {
+      const a = Math.random() * 0.1
+      tc.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a * 0.7})`
+      tc.fillRect(x, 0, 1, 8)
+    }
+    const pile = ctx.createPattern(tex, 'repeat')
+
+    // pleats: one soft fold roughly every 110px, shared by all tiles so the cloth reads as one curtain
+    const FOLDS = Math.max(8, W / 110)
+    const theta = (x, ph) => (x / W) * Math.PI * 2 * FOLDS + ph * 0.5
+    const fold = (x, ph) => {
+      const t = theta(x, ph)
+      return (Math.sin(t) + 0.4 * Math.sin(2.37 * t + 1.3) + 0.2 * Math.sin(5.1 * t + 0.4)) / 1.6
+    }
+    const slope = (x, ph) => {
+      const t = theta(x, ph)
+      return Math.max(-1, Math.min(1, (Math.cos(t) + 0.95 * Math.cos(2.37 * t + 1.3) + 1.02 * Math.cos(5.1 * t + 0.4)) / 2.4))
+    }
+
+    const yd = new Float32Array(M)                     // hem of the tile being drawn (hem points + fold scallops)
+    const hemPath = (x0, x1, off) => {
+      ctx.beginPath()
+      ctx.moveTo(x0, yd[0] - off)
+      for (let j = 0; j < M; j++) ctx.lineTo(x0 + ((j + 0.5) / M) * (x1 - x0), yd[j] - off)
+      ctx.lineTo(x1, yd[M - 1] - off)
+    }
+
+    const draw = (en, fade, ph) => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, W, H)
+      const amp = (0.35 + 0.65 * en) * fade            // how deep the folds look
+      const wob = 13 * sc * (0.3 + 0.7 * en) * fade    // how much the hem scallops with the folds
+
+      // light from top to bottom (shared by all tiles): shadow under the rod + a ripple that travels down the fabric
+      const gv = ctx.createLinearGradient(0, 0, 0, H)
+      const ns = Math.ceil(H / 24)
+      for (let s = 0; s <= ns; s++) {
+        const yy = (s / ns) * H
+        const rip = Math.sin((yy * 0.016) / sc - ph * 2.2) * 0.05 * en * fade
+        const dark = Math.max(0, 1 - yy / (H * 0.3)) * 0.24 * fade + Math.max(0, -rip)
+        const lite = Math.max(0, rip)
+        gv.addColorStop(s / ns, lite > dark ? `rgba(255,255,255,${(lite - dark).toFixed(3)})` : `rgba(0,0,0,${(dark - lite).toFixed(3)})`)
+      }
+
+      for (let i = 0; i < T; i++) {
+        const x0 = i * tw - 1.5, x1 = (i + 1) * tw + 1.5
+        let maxY = 0
+        for (let j = 0; j < M; j++) maxY = Math.max(maxY, y[i * M + j])
+        if (maxY < 1) continue                        // this cloth has not been released yet
+        let maxD = 0
+        for (let j = 0; j < M; j++) {
+          const k = i * M + j, xc = x0 + ((j + 0.5) / M) * (x1 - x0)
+          yd[j] = y[k] + wob * fold(xc, ph) * Math.min(1, y[k] / 40)
+          maxD = Math.max(maxD, yd[j])
+        }
+        const path = new Path2D()
+        path.moveTo(x0, -30); path.lineTo(x1, -30)
+        path.lineTo(x1, yd[M - 1])
+        for (let j = M - 1; j >= 0; j--) path.lineTo(x0 + ((j + 0.5) / M) * (x1 - x0), yd[j])
+        path.lineTo(x0, yd[0])
+        path.closePath()
+
+        // body of the cloth, casting a soft shadow onto what is behind it
+        const [r, g, b] = base[i]
+        ctx.save()
+        ctx.shadowColor = `rgba(0,0,0,${(0.5 * Math.min(1, en * 1.6) * fade).toFixed(3)})`
+        ctx.shadowBlur = 26 * dpr
+        ctx.shadowOffsetY = 10 * dpr
+        ctx.fillStyle = `rgb(${r},${g},${b})`
+        ctx.fill(path)
+        ctx.restore()
+
+        ctx.save()
+        ctx.clip(path)
+        // pleats: shade every few pixels from the slope of the fold (lit side bright, shadow side dark, valleys darker)
+        const gp = ctx.createLinearGradient(x0, 0, x1, 0)
+        const ng = Math.max(4, Math.round((x1 - x0) / 6))
+        for (let s = 0; s <= ng; s++) {
+          const u = s / ng, x = x0 + u * (x1 - x0)
+          const sh = (0.6 * slope(x, ph) - 0.25 * fold(x, ph)) * amp
+          gp.addColorStop(u, sh > 0 ? `rgba(255,255,255,${(sh * 0.22).toFixed(3)})` : `rgba(0,0,0,${(-sh * 0.5).toFixed(3)})`)
+        }
+        ctx.fillStyle = gp
+        ctx.fillRect(x0, -30, x1 - x0, maxD + 60)
+        ctx.fillStyle = gv
+        ctx.fillRect(x0, -30, x1 - x0, maxD + 60)
+        ctx.globalAlpha = 0.9 * fade                  // velvet pile
+        ctx.fillStyle = pile
+        ctx.fillRect(x0, -30, x1 - x0, maxD + 60)
+        ctx.globalAlpha = 1
+        ctx.restore()
+
+        // weighted hem: a rolled edge with a thin highlight and a dark bottom line
+        ctx.lineCap = 'butt'
+        hemPath(x0, x1, 7);  ctx.lineWidth = 14;  ctx.strokeStyle = `rgba(0,0,0,${(0.26 * fade).toFixed(3)})`;       ctx.stroke()
+        hemPath(x0, x1, 11); ctx.lineWidth = 2.5; ctx.strokeStyle = `rgba(255,255,255,${(0.3 * fade).toFixed(3)})`;  ctx.stroke()
+        hemPath(x0, x1, 0);  ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(0,0,0,${(0.35 * fade).toFixed(3)})`;       ctx.stroke()
+      }
+    }
+
+    const finish = () => {
+      flushSync(() => setHeroPal(next))               // tiles underneath take the new colour (the cloth is the same colour)
+      cv.style.display = 'none'
+      curtain.current = false
+    }
+
+    let last = performance.now(), accT = 0, simT = 0, e = 0, phase = 0, settleAt = 0
+    const frame = (now) => {
+      const dtSim = (Math.min(now - last, 50) / 1000) * TS
+      last = now
+      accT += dtSim
+      while (accT >= STEP) { accT -= STEP; simT += STEP * 1000; step(STEP, simT) }
+
+      // how much the cloth is still moving: drives the folds and tells us when it has come to rest
+      let sv = 0, n = 0, minY = Infinity
+      for (let k = 0; k < N; k++) {
+        minY = Math.min(minY, y[k])
+        if (simT >= delay[k]) { sv += Math.abs(v[k]); n++ }
+      }
+      const avgV = n ? sv / n : 0
+      e = Math.max(e * Math.exp(-dtSim / 0.4), Math.min(1, avgV / (1500 * sc)))
+      phase += dtSim * 4 * e                           // folds only drift while the cloth is moving
+
+      if (!settleAt && ((simT > 1900 && minY > H - 40 && avgV < 60 * sc) || simT > 7000)) settleAt = now
+      let fade = 1
+      if (settleAt) {                                  // at rest: folds and shadows fade, so the swap is invisible
+        const p = Math.min((now - settleAt) / 700, 1)
+        fade = 1 - p * p * (3 - 2 * p)
+        if (p >= 1) { finish(); return }
+      }
+      draw(e, fade, phase)
+      raf.current = requestAnimationFrame(frame)
+    }
+    raf.current = requestAnimationFrame(frame)
   }
 
-  // switch theme; the glitch animation only runs when `glitch` is true
-  // (page shakes + colours flicker, then settles on the new theme)
-  const switchTheme = (target, glitch = false, origin) => {
-    if (busy.current || target === theme) return
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setTheme(target); return }
-    if (!glitch) { smoothSwap(target, origin); return }
-    busy.current = true
+  const switchPalette = () => {
+    if (curtain.current) return                        // wait for the curtain to finish
+    const next = palette === 'blue' ? 'green' : 'blue'
     const root = document.documentElement
-    const from = theme
-    root.classList.add('glitching')
-    const seq = [target, from, target, from, target]
-    const at = [0, 120, 260, 420, 600]
-    const t = glitchTimers.current
-    seq.forEach((v, i) => t.push(setTimeout(() => root.setAttribute('data-theme', v), at[i])))
-    t.push(setTimeout(() => setTheme(target), 620))
-    t.push(setTimeout(() => { root.classList.remove('glitching'); busy.current = false }, 1700))
-  }
-  // normal <-> flip: wavy ripple, no glitch
-  const toggleInvert = (e) => {
-    const b = e?.currentTarget?.getBoundingClientRect?.()
-    switchTheme(theme === 'normal' ? 'flip' : 'normal', false, b && { x: b.left + b.width / 2, y: b.top + b.height / 2 })
-  }
-  // contrast on/off: keeps the glitch
-  const toggleContrast = () => {
-    if (theme === 'contrast') switchTheme(lastBase.current, true)
-    else { lastBase.current = theme; switchTheme('contrast', true) }
+    // the rest of the page glides to the new colours; every other transition pauses meanwhile so nothing lags behind
+    root.style.transition = COLOR_VARS.map((v) => `${v} ${PALETTE_MS}ms cubic-bezier(.4,0,.2,1)`).join(',')
+    root.classList.add('pal-anim')
+    clearTimeout(palTimer.current)
+    palTimer.current = setTimeout(() => root.classList.remove('pal-anim'), PALETTE_MS + 150)
+    setPalette(next)
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) setHeroPal(next)
+    else dropCurtain(next)
   }
 
   useEffect(() => { emailjs.init({ publicKey: 'cthc9fnb-RXexLO8L' }) }, [])
 
+  // typing effect
   useEffect(() => {
     let ri = 0, ci = 0, del = false, id
     const tick = () => {
@@ -446,44 +387,29 @@ export default function App() {
       if (del && ci === 0) { del = false; ri = (ri + 1) % roles.length }
       id = setTimeout(tick, del ? 45 : 90)
     }
-    id = setTimeout(tick, 800)
+    id = setTimeout(tick, 1400)
     return () => clearTimeout(id)
   }, [])
 
+  // scroll reveal (replays), active nav, progress line
   useEffect(() => {
-    const laptop = window.matchMedia('(min-width: 1025px) and (hover: hover) and (pointer: fine)')
-    // Reveal animations replay every time: the "visible" class is added when an element scrolls into view
-    // and removed once it has completely left the screen, so scrolling back plays the transition again.
     const rev = new IntersectionObserver((es) => es.forEach((e) => {
-      const t = e.target
-      if (e.intersectionRatio >= 0.12) {
-        t.classList.add('visible')
-        // phones/tablets: the Academic tiles appear together with the title (laptops keep their own scroll effect)
-        if (t.matches('.edu-eyebrow, .edu-h2') && !laptop.matches) {
-          document.querySelector('.edu-grid')?.classList.add('visible')
-        }
-      } else if (e.intersectionRatio === 0) {
-        t.classList.remove('visible')
-      }
+      if (e.intersectionRatio >= 0.12) e.target.classList.add('in')
+      else if (e.intersectionRatio === 0) e.target.classList.remove('in')
     }), { threshold: [0, 0.12] })
-    document.querySelectorAll('.reveal, .stagger, .edu-eyebrow, .edu-h2').forEach((el) => rev.observe(el))
+    document.querySelectorAll('.rv').forEach((el) => rev.observe(el))
     const nv = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setActive(e.target.id)), { threshold: 0.35 })
     document.querySelectorAll('section[id]').forEach((s) => nv.observe(s))
     const onScroll = () => {
       setTop(window.scrollY > 400)
       const d = document.documentElement
-      if (bar.current) bar.current.style.width = `${(window.scrollY / Math.max(d.scrollHeight - d.clientHeight, 1)) * 100}%`
+      if (bar.current) bar.current.style.height = `${(window.scrollY / Math.max(d.scrollHeight - d.clientHeight, 1)) * 100}%`
     }
     window.addEventListener('scroll', onScroll, { passive: true })
     onScroll()
     return () => { rev.disconnect(); nv.disconnect(); window.removeEventListener('scroll', onScroll) }
   }, [])
 
-  const onHeroMove = (e) => {
-    const r = hero.current.getBoundingClientRect()
-    hero.current.style.setProperty('--mx', `${e.clientX - r.left}px`)
-    hero.current.style.setProperty('--my', `${e.clientY - r.top}px`)
-  }
   const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
 
   const submit = (e) => {
@@ -501,9 +427,7 @@ export default function App() {
 
   return (
     <>
-      <div className="intro-dot" aria-hidden="true" />
-      <div className="glitch-fx" aria-hidden="true" />
-      <div className="progress"><div ref={bar} /></div>
+      <div className="vprogress"><div ref={bar} /></div>
 
       <header className="topbar">
         <a className="logo" href="#home" onClick={(e) => { e.preventDefault(); go('home') }}>NANDA KUMAR<i>.</i></a>
@@ -514,28 +438,38 @@ export default function App() {
         </ul>
         <div className="right">
           <span className="avail"><i />Available for work</span>
-          <button className="theme-btn" onClick={toggleInvert} aria-pressed={theme === 'flip'} aria-label="Invert colors">
-            <FaAdjust />
-          </button>
-          <button className="theme-btn" data-tip="Contrast Theme" onClick={toggleContrast} aria-pressed={theme === 'contrast'} aria-label="Toggle black and white contrast theme">
-            <FaEye />
-          </button>
+          <div className="btns">
+            <button className="theme-btn" onClick={() => { if (!curtain.current) setTheme(theme === 'dark' ? 'light' : 'dark') }} aria-label="Switch light and dark theme" title="Light / dark"><FaAdjust /></button>
+            <button className="theme-btn pal-btn" onClick={switchPalette} aria-pressed={palette === 'green'} aria-label={palette === 'blue' ? 'Switch to green colours' : 'Switch to blue colours'} title={palette === 'blue' ? 'Green colours' : 'Blue colours'}><FaLeaf /></button>
+          </div>
         </div>
       </header>
 
-      <section id="home" className="hero" ref={hero} onMouseMove={onHeroMove}>
-        <div className="blob b1" /><div className="blob b2" />
+      <section id="home" className="hero" ref={heroRef}>
+        {/* ten tiles: each one flips (one after another) to the opposite shade when the theme changes */}
+        <div className="bands" aria-hidden="true">
+          {Array.from({ length: 10 }, (_, i) => (
+            <span className="bd" key={i} style={{ '--i': i }}>
+              <span className="bi">
+                <span className="ff" style={{ background: PALS[heroPal][i] }} />
+                <span className="fb" style={{ background: PALS[heroPal][9 - i] }} />
+              </span>
+            </span>
+          ))}
+        </div>
+        {/* the theatre curtain that falls over the tiles when the colour palette changes */}
+        <canvas className="drape" ref={cvRef} aria-hidden="true" />
         <div className="wrap hero-grid">
-          <div>
-            <p className="status fade d1"><i />Open to opportunities</p>
-            <h1 className="fade d2" aria-label="Hi, I'm Nanda Kumar.">H<i className="ii">ı<b className="i-dot" /></i>, I'm <span><NameLetters /></span></h1>
-            <p className="role fade d3"><span ref={typed} /><b className="caret" /></p>
-            <p className="lead fade d4">I build clean, performant digital products — turning ideas into reality with code, thoughtful design, and a bit of caffeine.</p>
-            <div className="cta fade d5">
+          <div className="hero-copy">
+            <p className="status"><i />Open to opportunities</p>
+            <h1>Hi, I'm<br /><span>Nanda Kumar.</span></h1>
+            <p className="role"><span ref={typed} /><b className="caret" /></p>
+            <p className="lead">I build clean, performant digital products, turning ideas into reliable software with thoughtful design and well-structured code.</p>
+            <div className="cta">
               <button className="btn solid" onClick={() => go('projects')}>View My Work</button>
               <button className="btn ghost" onClick={() => go('contact')}>Get In Touch →</button>
             </div>
-            <div className="socials fade d5">
+            <div className="socials">
               <a href="https://github.com/rsnkm007" target="_blank" rel="noreferrer" aria-label="GitHub"><FaGithub /></a>
               <a href="https://www.linkedin.com/in/nanda-kumar-m-78a816202/" target="_blank" rel="noreferrer" aria-label="LinkedIn"><FaLinkedin /></a>
               <a href="https://twitter.com/rsnkm007" target="_blank" rel="noreferrer" aria-label="Twitter"><FaTwitter /></a>
@@ -543,34 +477,28 @@ export default function App() {
               <a className="resume" href="https://drive.google.com/file/d/1xy11V0JJ1rqKS6e7seOfQppJczePG-wh/view?usp=drive_link" target="_blank" rel="noreferrer"><FaDownload /> Resume</a>
             </div>
           </div>
-          <div className="hero-card fade d3">
-            <span className="ring" />
-            <b className="mono">NKM</b>
-            <h3>Full Stack Developer</h3>
-            <p>MCA · Graduated</p>
-            <span className="chip c1">React</span><span className="chip c2">Spring Boot</span>
-            <span className="chip c3">MongoDB</span><span className="chip c4">Node.js</span>
-          </div>
+          <div className="hero-side" aria-hidden="true"><span>FULL STACK DEVELOPER</span><b>MCA · Mysuru</b></div>
         </div>
-        <div className="marquee"><div className="track">{[...ticker, ...ticker].map((t, i) => <span key={i}>{t}<b>●</b></span>)}</div></div>
       </section>
 
-      <Sec id="about" eyebrow="About Me" title="Passionate about modern software development.">
-        <div className="panel about reveal">
-          <div>
-            <p>I'm a Full Stack Web Developer and MCA Graduate with practical experience in designing and developing responsive web applications. I enjoy solving real-world problems using React, Node.js, JavaScript, and MySQL while continuously strengthening my software engineering skills.</p>
-            <p>I have worked on healthcare, e-commerce, and blood management systems and enjoy creating applications that are efficient, scalable, and easy to use.</p>
+      <div className="marquee"><div className="track">{[...ticker, ...ticker].map((t, i) => <span key={i}>{t}<b>●</b></span>)}</div></div>
+
+      <Sec id="about" n="01" eyebrow="About Me" title="Building software that is efficient, scalable and easy to use.">
+        <div className="about">
+          <div className="rv">
+            <p>I'm a Full Stack Web Developer and MCA graduate with hands-on experience designing and shipping responsive web applications. I enjoy solving real-world problems with React, Node.js, JavaScript and MySQL, and I keep sharpening my software engineering fundamentals.</p>
+            <p>My work spans healthcare, e-commerce and blood-bank management systems, where clear structure and a smooth user experience matter most.</p>
           </div>
           <div className="stats">
-            {stats.map(([l, n, s]) => <div className="stat" key={l}><strong><Counter to={n} suffix={s} /></strong><span>{l}</span></div>)}
+            {stats.map(([l, n, s], i) => <div className="stat rv" style={{ '--d': i }} key={l}><strong><Counter to={n} suffix={s} /></strong><span>{l}</span></div>)}
           </div>
         </div>
       </Sec>
 
-      <Sec id="skills" eyebrow="Skills" title="What I work with.">
-        <div className="panel stagger skills">
-          {Object.entries(skills).map(([cat, list]) => (
-            <div className="skill-row" key={cat}>
+      <Sec id="skills" n="02" eyebrow="Skills" title="What I work with.">
+        <div className="skills">
+          {Object.entries(skills).map(([cat, list], i) => (
+            <div className="skill-row rv" style={{ '--d': i }} key={cat}>
               <h4>{cat}</h4>
               <div className="tags">{list.map((t) => <span className="tag" key={t}>{t}</span>)}</div>
             </div>
@@ -578,71 +506,58 @@ export default function App() {
         </div>
       </Sec>
 
-      <Sec id="experience" eyebrow="Experience" title="Where I've worked.">
-        <div className="stack">
+      <Sec id="experience" n="03" eyebrow="Experience" title="Where I've worked.">
+        <div className="timeline">
           {jobs.map((j) => (
-            <div className="panel wide reveal" key={j.role} {...fx}>
+            <article className="job rv" key={j.role}>
               <div className="logo-box">{j.logo}</div>
               <div>
                 <p className="kicker">{j.period}</p>
                 <h3>{j.role}</h3>
                 <p className="sub">{j.company}</p>
                 <p className="desc">{j.desc}</p>
-                <div className="tags">{j.tags.map((t) => <span className="tag" key={t}>{t}</span>)}</div>
+                <div className="tags">{j.tags.map((t) => <span className="tag sm" key={t}>{t}</span>)}</div>
                 {j.link && <a className="btn light" href={j.link} target="_blank" rel="noreferrer">View Project ↗</a>}
-                {j.links && (
-                  <div className="btn-row">
-                    {j.links.map(([label, url]) => (
-                      <a className="btn light" key={label} href={url} target="_blank" rel="noreferrer">{label} ↗</a>
-                    ))}
-                  </div>
-                )}
+                {j.links && <div className="btn-row">{j.links.map(([label, url]) => <a className="btn light" key={label} href={url} target="_blank" rel="noreferrer">{label} ↗</a>)}</div>}
               </div>
               <div className="big"><strong>{typeof j.big === 'number' ? <Counter to={j.big} pad={2} /> : j.big}</strong><span>{j.unit}</span></div>
-            </div>
+            </article>
           ))}
         </div>
       </Sec>
 
-      <Sec id="projects" eyebrow="Projects" title="Things I've built.">
-        <div className="grid stagger">
+      <Sec id="projects" n="04" eyebrow="Projects" title="Things I've built.">
+        {/* five vertical columns, one palette shade each; the hovered / focused one widens */}
+        <div className="cols rv">
           {projects.map((p, i) => (
-            <div className="panel card" key={p.title} {...fx}>
-              <span className="num"><Counter to={i + 1} pad={2} /></span>
-              <div className="card-head"><span className="icon">{p.icon}</span><div><h4>{p.title}</h4><small>{p.genre}</small></div></div>
-              <p>{p.desc}</p>
-              <div className="tags">{p.tags.map((t) => <span className="tag sm" key={t}>{t}</span>)}</div>
-              {p.link && <a className="btn light" href={p.link} target="_blank" rel="noreferrer">Open ↗</a>}
-            </div>
+            <article className="col" key={p.title} style={{ '--c': `var(--pc${i})`, '--d': i }} tabIndex={0}>
+              <span className="icon">{p.icon}</span>
+              <div className="col-text">
+                <small>{p.genre}</small>
+                <h4>{p.title}</h4>
+                <p>{p.desc}</p>
+                <div className="tags">{p.tags.map((t) => <span className="tag sm" key={t}>{t}</span>)}</div>
+                {p.link && <a className="btn light" href={p.link} target="_blank" rel="noreferrer">Open ↗</a>}
+              </div>
+            </article>
           ))}
         </div>
       </Sec>
 
-      <section id="education">
-        <div className="wrap">
-          <div className="edu-intro">
-            <div className="edu-stage">
-              <p className="eyebrow edu-eyebrow">Education</p>
-              <div className="edu-title">
-                <h2 className="edu-h2">Academic background.</h2>
-                <span className="edu-lit" aria-hidden="true">Academic background.</span>
-              </div>
+      <Sec id="education" n="05" eyebrow="Education" title="Academic background." light>
+        <div className="edu">
+          {edu.map(([y, d, s, g], i) => (
+            <div className="edu-row rv" style={{ '--d': i }} key={d}>
+              <p className="kicker">{y}</p>
+              <div><h4>{d}</h4><p>{s}</p></div>
+              <span className="grade">{g}</span>
             </div>
-          </div>
-          <div className="grid stagger edu-grid">
-            {edu.map(([y, d, s, g]) => (
-              <div className="panel card" key={d} {...fx}>
-                <p className="kicker">{y}</p><h4>{d}</h4><p>{s}</p><span className="grade">{g}</span>
-              </div>
-            ))}
-          </div>
+          ))}
         </div>
-      </section>
-
-      <Sec id="certifications" eyebrow="Certifications" title="Credentials & training.">
-        <div className="grid stagger">
-          {certs.map(([i, n, s, y]) => (
-            <div className="panel card cert" key={n} {...fx}>
+        <h3 className="sub-h rv">Certifications</h3>
+        <div className="grid">
+          {certs.map(([i, n, s, y], k) => (
+            <div className="tile cert rv" style={{ '--d': k, '--c': `var(--p${k + 1})` }} key={n}>
               <span className="icon">{i}</span>
               <div><h4>{n}</h4><p>{s}</p><span className="kicker">{y}</span></div>
             </div>
@@ -650,15 +565,15 @@ export default function App() {
         </div>
       </Sec>
 
-      <Sec id="contact" eyebrow="Contact" title="Let's work together.">
-        <div className="panel contact reveal">
-          <div>
+      <Sec id="contact" n="06" eyebrow="Contact" title="Let's work together.">
+        <div className="contact">
+          <div className="rv">
             <p className="desc">Have a project in mind or just want to say hi? My inbox is always open.</p>
             {[['📧', 'Email', 'rsnkm007@gmail.com'], ['📱', 'Phone', '+91 9380112158'], ['📍', 'Location', 'Mysuru, Karnataka, India']].map(([i, l, t]) => (
               <div className="info" key={l}><span className="icon">{i}</span><div><small>{l}</small><b>{t}</b></div></div>
             ))}
           </div>
-          <form ref={form} onSubmit={submit}>
+          <form ref={form} onSubmit={submit} className="rv">
             <label>Your Name<input name="name" placeholder="Your Name" required /></label>
             <label>Email Address<input type="email" name="email" placeholder="your@email.com" required /></label>
             <label>Subject<input name="subject" placeholder="Subject" required /></label>

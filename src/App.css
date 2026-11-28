@@ -300,8 +300,48 @@ footer b { color: var(--fink); }
   .topbar li a { white-space: nowrap; padding: 6px 12px; }
   .hero { padding-top: 140px; }
   .hero-grid, .about, .contact { grid-template-columns: 1fr; }
-  .hero-side { display: none; }
-  .bd:nth-child(n+6) { opacity: .55; }
+
+  /* the vertical "FULL STACK DEVELOPER / MCA · Mysuru" text stays visible on phones:
+     it sits as two thin vertical lines on the right edge, and the hero content leaves room for it */
+  .hero .hero-grid { padding-right: 56px; }
+  .hero-side { position: absolute; top: 0; bottom: 0; right: 10px; flex-direction: row; justify-content: center; gap: 8px; }
+  .hero-side span { font-size: 1rem; letter-spacing: .2em; }
+  .hero-side b { writing-mode: vertical-rl; font-size: .62rem; letter-spacing: .18em; }
+
+  /* the right-hand tiles are faded on phones in the DARK theme only (so the light text stays readable).
+     In the light theme ALL ten tiles show at full colour. */
+  :root:not([data-theme="light"]) .bd:nth-child(n+6) { opacity: .55; }
+
+  /* ---- light theme on phones: full-colour tiles, natural text (no panel, no glow) ----
+     The left tiles are light and the right tiles are dark, so the hero text changes colour where the
+     tiles change: dark text over the light tiles, white text over the dark tiles.
+     --cut = how far across the screen the dark text runs (40% = first 4 tiles, 50% = first 5 tiles). */
+  :root[data-theme="light"] { --cut: 40%; }
+  :root[data-theme="light"][data-palette="green"] { --cut: 50%; }
+
+  :root[data-theme="light"] :is(.status, h1, .role, .lead) {
+    background: linear-gradient(to right, var(--b0) 0 var(--cut), #ffffff var(--cut) 100%) no-repeat;
+    background-size: 100vw 100%;
+    background-position: -20px 0;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    text-shadow: none;
+  }
+  :root[data-theme="light"] h1 span {
+    display: inline-block;
+    background: linear-gradient(to right, var(--d4) 0 var(--cut), var(--w5) var(--cut) 100%) no-repeat;
+    background-size: 100vw 100%;
+    background-position: -20px 0;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    text-shadow: none;
+  }
+  /* the little border around "Open to opportunities" and the typing cursor work on any tile colour */
+  :root[data-theme="light"] .status { border-color: rgba(128,128,128,.6); }
+  :root[data-theme="light"] .caret { background: #ffffff; mix-blend-mode: difference; }
+  /* the outlined button gets a light fill so it reads on every tile */
+  :root[data-theme="light"] .hero .btn.ghost { background: color-mix(in srgb, var(--w6) 88%, transparent); }
+
   .sec-grid { grid-template-columns: 1fr; gap: 10px; }
   .rail { flex-direction: row; justify-content: flex-start; }
   .rail span { writing-mode: horizontal-tb; transform: none; }

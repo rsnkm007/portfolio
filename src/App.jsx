@@ -172,13 +172,16 @@ export default function App() {
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr)
     cv.style.display = 'block'
 
-    const light = document.documentElement.getAttribute('data-theme') === 'light'
-    const phone = window.innerWidth <= 900
+        const light = document.documentElement.getAttribute('data-theme') === 'light'
     const bg = hexToRgb(light ? BG_LIGHT[next] : PALS[next][0])
-    // colour of each cloth = the new colour of the shade that tile shows (tiles are mirrored in the light theme)
+    const tiles = hero.querySelectorAll('.bd')
+    // colour of each cloth = the new colour of the shade that tile shows (tiles are mirrored in the light theme).
+    // A tile that is faded by the CSS (dark theme on phones) gets a cloth faded by the same amount;
+    // tiles at full opacity (all of them in the light theme) get a full-colour cloth.
     const base = Array.from({ length: 10 }, (_, i) => {
       const c = hexToRgb(PALS[next][light ? 9 - i : i])
-      const m = phone && i >= 5 ? 0.45 : 0            // phones show the right-hand tiles faded (see App.css)
+      const op = tiles[i] ? parseFloat(getComputedStyle(tiles[i]).opacity) : 1
+      const m = Math.min(1, Math.max(0, 1 - (Number.isNaN(op) ? 1 : op)))
       return c.map((x, n) => Math.round(x * (1 - m) + bg[n] * m))
     })
 

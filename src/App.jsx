@@ -67,9 +67,15 @@ if (typeof window !== 'undefined' && window.CSS?.registerProperty) {
 }
 const PALETTE_MS = 1600
 
-// Elements that take part in the "section wipe" (see sectionWipe() and the VIEW TRANSITION block in App.css).
-// [selector, short name]. The header, progress bar and scroll-to-top button are included only so they stay on top.
-const VT_TARGETS = [['.marquee', 'm'], ['.s01', 's1'], ['.s02', 's2'], ['.s03', 's3'], ['.s04', 's4'], ['.s05', 's5'], ['.s06', 's6'], ['footer', 'f']]
+// CSS variables that are "pinned" on each section while its curtain falls, so the old look stays visible
+// underneath the cloth until the cloth has covered it (see sectionCurtain()).
+const PIN_VARS = [
+  ...COLOR_VARS,
+  '--sky', '--pmuted', '--fbg', '--fink', '--fmu',
+  ...Array.from({ length: 6 }, (_, i) => `--r${i + 1}`),
+  ...Array.from({ length: 5 }, (_, i) => `--pc${i}`),
+  '--sbg', '--sink', '--smu', '--sacc', '--p1', '--p2', '--p3',
+]
 
 // The ten hero tiles are painted from these tables (same hex values as the CSS palettes) so they can keep their OLD
 // colour until the curtain of the NEW colour has fallen over them.
@@ -79,6 +85,170 @@ const PALS = {
 }
 const BG_LIGHT = { blue: '#eef3f8', coral: '#fff4ee' }   // page background of the light theme
 const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+
+// ONE piece of cloth that hangs over a whole section (behind its content, like the hero curtain). It is released at the LEFT corner and the release sweeps to the
+// right; it falls under gravity (same physics as the hero curtain) but the bottom is a soft, hard stop: NO bounce.
+// onSettle: cloth has come to rest (swap the section's colours now, it is fully covered).
+// onDone:   canvas has faded out and been removed. Returns a cancel function.
+function hangCloth(el, rgb, lead, onSettle, onDone) {
+  const W = el.clientWidth, H = el.clientHeight
+  const small = window.innerWidth <= 900
+  const dpr = small ? 1 : Math.min(window.devicePixelRatio || 1, 1.5)
+  const cv = document.createElement('canvas')
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr)
+  Object.assign(cv.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', zIndex: '-1', pointerEvents: 'none' })
+  el.appendChild(cv)   // z-index -1 inside an isolated block: above the block's background, BEHIND its content
+  const ctx = cv.getContext('2d')
+
+  const M = small ? 24 : 40                         // hem points across the whole section
+  const sc = Math.max(0.5, H / 900)
+  const TS = 0.8, STEP = 1 / 240
+  const G = 5200 * sc, DRAG = 7.7e-4 / sc
+  const KC = 350, KD = 6, AIR = 0.5                 // neighbour spring (softer: the cloth is wide), damping, air friction
+  const WIND = 1100 * sc
+  const LMAX = H + 16                               // the cloth stops here (a hair below the section)
+  const y = new Float32Array(M), v = new Float32Array(M), acc = new Float32Array(M)
+  // released from the left corner, the release sweeps to the right
+  const delay = Float32Array.from({ length: M }, (_, k) => lead + 80 + (k / (M - 1)) * 650)
+
+  const step = (dt, tms) => {
+    const wind = WIND * Math.exp(-tms / 1500)
+    for (let k = 0; k < M; k++) {
+      if (tms < delay[k]) { acc[k] = 0; continue }
+      const u = k / (M - 1), l = k > 0 ? k - 1 : k, r = k < M - 1 ? k + 1 : k
+      let f = G * (1 + 0.04 * Math.sin(k * 0.9))
+      f += KC * (y[l] + y[r] - 2 * y[k])
+      f += KD * (v[l] + v[r] - 2 * v[k])
+      f -= DRAG * v[k] * Math.abs(v[k]) * (0.8 + 0.4 * Math.sin(Math.PI * u))
+      f -= AIR * v[k]
+      f += wind * (Math.sin(u * Math.PI * 3.2 - tms * 0.006) * 0.7 + Math.sin(u * Math.PI * 6.2 + tms * 0.01) * 0.3)
+      if (y[k] > LMAX - 80 * sc) f -= 18 * v[k]      // soft landing
+      acc[k] = f
+    }
+    for (let k = 0; k < M; k++) {
+      if (tms < delay[k]) continue
+      v[k] += acc[k] * dt
+      y[k] += v[k] * dt
+      if (y[k] < 0) { y[k] = 0; if (v[k] < 0) v[k] = 0 }
+      if (y[k] >= LMAX) { y[k] = LMAX; if (v[k] > 0) v[k] = 0 }   // hard stop: no bounce
+    }
+  }
+
+  const tex = document.createElement('canvas')
+  tex.width = 128; tex.height = 8
+  const tc = tex.getContext('2d')
+  for (let x = 0; x < 128; x++) {
+    const a = Math.random() * 0.1
+    tc.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a * 0.7})`
+    tc.fillRect(x, 0, 1, 8)
+  }
+  const pile = ctx.createPattern(tex, 'repeat')
+
+  const FOLDS = Math.max(8, W / 110)
+  const theta = (x, ph) => (x / W) * Math.PI * 2 * FOLDS + ph * 0.5
+  const fold = (x, ph) => { const t = theta(x, ph); return (Math.sin(t) + 0.4 * Math.sin(2.37 * t + 1.3) + 0.2 * Math.sin(5.1 * t + 0.4)) / 1.6 }
+  const slope = (x, ph) => { const t = theta(x, ph); return Math.max(-1, Math.min(1, (Math.cos(t) + 0.95 * Math.cos(2.37 * t + 1.3) + 1.02 * Math.cos(5.1 * t + 0.4)) / 2.4)) }
+
+  const x0 = -2, x1 = W + 2
+  const yd = new Float32Array(M)
+  const hemPath = (off) => {
+    ctx.beginPath()
+    ctx.moveTo(x0, yd[0] - off)
+    for (let j = 0; j < M; j++) ctx.lineTo(x0 + ((j + 0.5) / M) * (x1 - x0), yd[j] - off)
+    ctx.lineTo(x1, yd[M - 1] - off)
+  }
+
+  const draw = (en, fade, ph) => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, W, H)
+    let maxY = 0
+    for (let j = 0; j < M; j++) maxY = Math.max(maxY, y[j])
+    if (maxY < 1) return                              // not released yet
+    const amp = (0.35 + 0.65 * en) * fade
+    const wob = 13 * sc * (0.3 + 0.7 * en) * fade
+
+    const gv = ctx.createLinearGradient(0, 0, 0, H)
+    const ns = Math.ceil(H / 24), top = Math.min(H * 0.3, 220)
+    for (let s = 0; s <= ns; s++) {
+      const yy = (s / ns) * H
+      const rip = Math.sin((yy * 0.016) / sc - ph * 2.2) * 0.05 * en * fade
+      const dark = Math.max(0, 1 - yy / top) * 0.24 * fade + Math.max(0, -rip)
+      const lite = Math.max(0, rip)
+      gv.addColorStop(s / ns, lite > dark ? `rgba(255,255,255,${(lite - dark).toFixed(3)})` : `rgba(0,0,0,${(dark - lite).toFixed(3)})`)
+    }
+
+    let maxD = 0
+    for (let j = 0; j < M; j++) {
+      const xc = x0 + ((j + 0.5) / M) * (x1 - x0)
+      yd[j] = y[j] + wob * fold(xc, ph) * Math.min(1, y[j] / 40)
+      maxD = Math.max(maxD, yd[j])
+    }
+    const path = new Path2D()
+    path.moveTo(x0, -30); path.lineTo(x1, -30)
+    path.lineTo(x1, yd[M - 1])
+    for (let j = M - 1; j >= 0; j--) path.lineTo(x0 + ((j + 0.5) / M) * (x1 - x0), yd[j])
+    path.lineTo(x0, yd[0])
+    path.closePath()
+
+    ctx.save()
+    ctx.shadowColor = `rgba(0,0,0,${(0.5 * Math.min(1, en * 1.6) * fade).toFixed(3)})`
+    ctx.shadowBlur = small ? 0 : 20 * dpr
+    ctx.shadowOffsetY = 10 * dpr
+    ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`
+    ctx.fill(path)
+    ctx.restore()
+
+    ctx.save()
+    ctx.clip(path)
+    const gp = ctx.createLinearGradient(x0, 0, x1, 0)
+    const ng = Math.max(4, Math.round((x1 - x0) / 6))
+    for (let s = 0; s <= ng; s++) {
+      const u = s / ng, x = x0 + u * (x1 - x0)
+      const sh = (0.6 * slope(x, ph) - 0.25 * fold(x, ph)) * amp
+      gp.addColorStop(u, sh > 0 ? `rgba(255,255,255,${(sh * 0.22).toFixed(3)})` : `rgba(0,0,0,${(-sh * 0.5).toFixed(3)})`)
+    }
+    ctx.fillStyle = gp; ctx.fillRect(x0, -30, x1 - x0, maxD + 60)
+    ctx.fillStyle = gv; ctx.fillRect(x0, -30, x1 - x0, maxD + 60)
+    ctx.globalAlpha = 0.9 * fade
+    ctx.fillStyle = pile; ctx.fillRect(x0, -30, x1 - x0, maxD + 60)
+    ctx.globalAlpha = 1
+    ctx.restore()
+
+    ctx.lineCap = 'butt'
+    hemPath(7);  ctx.lineWidth = 14;  ctx.strokeStyle = `rgba(0,0,0,${(0.26 * fade).toFixed(3)})`;      ctx.stroke()
+    hemPath(11); ctx.lineWidth = 2.5; ctx.strokeStyle = `rgba(255,255,255,${(0.3 * fade).toFixed(3)})`; ctx.stroke()
+    hemPath(0);  ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(0,0,0,${(0.35 * fade).toFixed(3)})`;      ctx.stroke()
+  }
+
+  let raf = 0, tm = 0, last = performance.now(), accT = 0, simT = 0, e = 0, phase = 0, settleAt = 0
+  const finish = () => {                              // folds are gone: fade the flat cloth out over the new look
+    cv.style.transition = 'opacity .5s ease'
+    cv.style.opacity = '0'
+    tm = setTimeout(() => { cv.remove(); onDone?.() }, 520)
+  }
+  const frame = (now) => {
+    const dtSim = (Math.min(now - last, 50) / 1000) * TS
+    last = now
+    accT += dtSim
+    while (accT >= STEP) { accT -= STEP; simT += STEP * 1000; step(STEP, simT) }
+    let sv = 0, n = 0, minY = Infinity
+    for (let k = 0; k < M; k++) { minY = Math.min(minY, y[k]); if (simT >= delay[k]) { sv += Math.abs(v[k]); n++ } }
+    const avgV = n ? sv / n : 0
+    e = Math.max(e * Math.exp(-dtSim / 0.4), Math.min(1, avgV / (1500 * sc)))
+    phase += dtSim * 4 * e
+    if (!settleAt && ((simT > lead + 1900 && minY > H - 40 && avgV < 60 * sc) || simT > lead + 7000)) { settleAt = now; onSettle?.() }
+    let fade = 1
+    if (settleAt) {
+      const p = Math.min((now - settleAt) / 700, 1)
+      fade = 1 - p * p * (3 - 2 * p)
+      if (p >= 1) { finish(); return }
+    }
+    draw(e, fade, phase)
+    raf = requestAnimationFrame(frame)
+  }
+  raf = requestAnimationFrame(frame)
+  return () => { cancelAnimationFrame(raf); clearTimeout(tm); cv.remove() }
+}
 
 function Counter({ to, suffix = '', pad = 0 }) {
   const [n, setN] = useState(0)
@@ -130,7 +300,9 @@ export default function App() {
   const cvRef = useRef(null)
   const curtain = useRef(false)   // true while the curtain is falling (buttons wait)
   const raf = useRef(0)
-  const vtBusy = useRef(false)    // true while the section wipe / phone colour change is running (buttons wait)
+  const vtBusy = useRef(false)    // true while the phone colour change is running (buttons wait)
+  const secBusy = useRef(false)   // true while the section curtains are falling (buttons wait)
+  const secStop = useRef([])      // cancel functions of the section curtains
   const restoring = useRef(true)  // true while the saved scroll position is being restored after a reload
   const [active, setActive] = useState('home')
   const [top, setTop] = useState(false)
@@ -162,7 +334,7 @@ export default function App() {
   }, [palette])
   // colours the hero tiles are showing right now (changes only after the curtain has covered them)
   const [heroPal, setHeroPal] = useState(palette)
-  useEffect(() => () => { clearTimeout(palTimer.current); clearTimeout(swapTimer.current); cancelAnimationFrame(raf.current) }, [])
+  useEffect(() => () => { clearTimeout(palTimer.current); clearTimeout(swapTimer.current); cancelAnimationFrame(raf.current); secStop.current.forEach((f) => f()) }, [])
 
   // THEATRE CURTAIN: each of the ten hero tiles gets its own piece of cloth in the NEW colour. The cloths are released
   // one after another from the top and fall under gravity. Each cloth is a row of hem points (a mini physics
@@ -373,39 +545,53 @@ export default function App() {
     raf.current = requestAnimationFrame(frame)
   }
 
-  // SECTION WIPE: when the palette or the theme changes, the new colours sweep across every block below the hero
-  // (marquee, About ... Contact, footer) with a slanted wipe, one block after another from the top of the screen.
-  // It uses the browser's View Transitions API: the old look of each block stays underneath while the new look is
-  // revealed on top. Returns false when the browser has no support (or the user prefers reduced motion), and the
-  // caller then falls back to the plain colour fade.
-  const sectionWipe = (change) => {
-    const root = document.documentElement
-    if (!document.startViewTransition || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false
+  // SECTION CURTAIN: when the palette or theme changes, every block below the hero that is on screen gets its own cloth
+  // in its NEW colour. Each block is ONE tile: the cloth is released at its left corner and falls (no bounce). The old look
+  // is pinned on the block until the cloth covers it, then the new colours are swapped in underneath and the cloth fades.
+  // change = function that applies the palette/theme; pal/th = the palette/theme that will be active afterwards.
+  const sectionCurtain = (change, pal, th) => {
     const vh = window.innerHeight
-    // blocks that are on screen start first (top to bottom, 120ms apart); blocks out of sight need no delay
-    const seen = VT_TARGETS
-      .map(([sel, k]) => { const el = document.querySelector(sel); return { k, r: el ? el.getBoundingClientRect() : null } })
-      .filter(({ r }) => r && r.bottom > 0 && r.top < vh)
+    const ramp = th === 'light' ? [9, 8, 6, 4, 2, 0] : [0, 2, 4, 6, 8, 9]   // band used by each section (same as the CSS ramp)
+    const defs = [['.marquee', 2], ['.s01', ramp[0]], ['.s02', ramp[1]], ['.s03', ramp[2]], ['.s04', ramp[3]], ['.s05', ramp[4]], ['.s06', ramp[5]], ['footer', th === 'light' ? 0 : 9]]
+    const seen = defs
+      .map(([sel, ci]) => { const el = document.querySelector(sel); return el && { el, ci, r: el.getBoundingClientRect() } })
+      .filter((x) => x && x.r.bottom > 0 && x.r.top < vh)
       .sort((a, b) => a.r.top - b.r.top)
-    VT_TARGETS.forEach(([, k]) => root.style.setProperty(`--vd-${k}`, '0ms'))
-    seen.forEach(({ k }, i) => root.style.setProperty(`--vd-${k}`, `${i * 120}ms`))
-    root.classList.add('vt-run')
-    vtBusy.current = true
-    const done = () => {
-      root.classList.remove('vt-run')
-      VT_TARGETS.forEach(([, k]) => root.style.removeProperty(`--vd-${k}`))
-      vtBusy.current = false
-    }
-    try {
-      const vt = document.startViewTransition(() => { change() })
-      vt.finished.then(done, done)
-    } catch { done(); return false }
-    return true
+    if (!seen.length) { change(); return }
+
+    // pin the OLD colours on each block so they do not change when the root palette/theme changes
+    seen.forEach(({ el }) => {
+      const cs = getComputedStyle(el)
+      PIN_VARS.forEach((n) => { const val = cs.getPropertyValue(n); if (val) el.style.setProperty(n, val) })
+    })
+    secBusy.current = true
+    change()
+
+    let left = seen.length
+    secStop.current = []
+    seen.forEach(({ el, ci }, i) => {
+      const setPos = getComputedStyle(el).position === 'static'
+      if (setPos) el.style.position = 'relative'
+      el.style.isolation = 'isolate'                    // own stacking context, so the cloth (z-index -1) stays behind the content
+      const stop = hangCloth(
+        el, hexToRgb(PALS[pal][ci]), i * 120,           // blocks start one after another, top to bottom
+        () => {                                          // cloth at rest: swap to the new colours underneath it
+          el.style.transition = 'none'
+          PIN_VARS.forEach((n) => el.style.removeProperty(n))
+        },
+        () => {
+          el.style.removeProperty('transition')
+          if (setPos) el.style.removeProperty('position')
+          el.style.removeProperty('isolation')
+          if (--left === 0) secBusy.current = false
+        },
+      )
+      secStop.current.push(stop)
+    })
   }
 
-  // PHONES: the section wipe is only used on bigger screens. On a phone the hero text fades out, the colours change
-  // (tiles flip / curtain falls / sections glide) and the text fades back in once the hero has settled, so the text
-  // never shows the new colour on top of the old tiles.
+  // PHONES: on a phone the hero text fades out, the colours change (tiles flip / curtain falls / sections glide)
+  // and the text fades back in once the hero has settled, so the text never shows the new colour on top of the old tiles.
   const isPhone = () => window.matchMedia?.('(max-width: 900px)').matches
   const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -421,7 +607,7 @@ export default function App() {
     swapTimer.current = setTimeout(change, 300)
   }
 
-  // palette change without View Transitions: colours glide, and the curtain falls over the hero
+  // palette change without the section curtain: colours glide, and the curtain falls over the hero
   const glidePalette = (next, onSettle) => {
     const root = document.documentElement
     root.style.transition = COLOR_VARS.map((v) => `${v} ${PALETTE_MS}ms cubic-bezier(.4,0,.2,1)`).join(',')
@@ -434,31 +620,29 @@ export default function App() {
   }
 
   const switchTheme = () => {
-    if (curtain.current || vtBusy.current) return
+    if (curtain.current || vtBusy.current || secBusy.current) return
     const next = theme === 'dark' ? 'light' : 'dark'
     if (isPhone() && !reducedMotion()) {
       phoneSwap(() => {
-        document.documentElement.setAttribute('data-theme', next)
-        setTheme(next)
+        sectionCurtain(() => { document.documentElement.setAttribute('data-theme', next); setTheme(next) }, palette, next)
         swapTimer.current = setTimeout(showHero, 1500)   // tiles have finished flipping
       })
       return
     }
+    if (reducedMotion()) { setTheme(next); return }
     const apply = () => { document.documentElement.setAttribute('data-theme', next); flushSync(() => setTheme(next)) }
-    if (!sectionWipe(apply)) setTheme(next)
+    sectionCurtain(apply, palette, next)
   }
 
   const switchPalette = () => {
-    if (curtain.current || vtBusy.current) return
+    if (curtain.current || vtBusy.current || secBusy.current) return
     const next = palette === 'blue' ? 'coral' : 'blue'
     const root = document.documentElement
-    if (isPhone() && !reducedMotion()) { phoneSwap(() => glidePalette(next, showHero)); return }
-    // preferred: the sections wipe to the new colours while the curtain falls over the hero
-    const apply = () => { root.setAttribute('data-palette', next); flushSync(() => setPalette(next)); dropCurtain(next) }
+    if (isPhone() && !reducedMotion()) { phoneSwap(() => sectionCurtain(() => glidePalette(next, showHero), next, theme)); return }
+    if (reducedMotion()) { glidePalette(next); return }
     root.style.transition = ''
-    if (sectionWipe(apply)) return
-    // fallback (no View Transitions): the rest of the page glides to the new colours
-    glidePalette(next)
+    // the sections get their falling cloth while the curtain falls over the hero
+    sectionCurtain(() => { root.setAttribute('data-palette', next); flushSync(() => setPalette(next)); dropCurtain(next) }, next, theme)
   }
 
   // KEEP THE SCROLL POSITION ON RELOAD: the page is put straight back (instantly, no smooth scrolling) where it was.

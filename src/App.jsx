@@ -88,6 +88,7 @@ const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 
 // ONE piece of cloth that hangs over a whole section (behind its content, like the hero curtain). It is released at the LEFT corner and the release sweeps to the
 // right; it falls under gravity (same physics as the hero curtain) but the bottom is a soft, hard stop: NO bounce.
+// The cloth is drawn as a plain, smooth, single-colour sheet (no pleats, no thread texture, no hem lines).
 // onSettle: cloth has come to rest (swap the section's colours now, it is fully covered).
 // onDone:   canvas has faded out and been removed. Returns a cancel function.
 function hangCloth(el, rgb, lead, onSettle, onDone) {
@@ -134,60 +135,21 @@ function hangCloth(el, rgb, lead, onSettle, onDone) {
     }
   }
 
-  const tex = document.createElement('canvas')
-  tex.width = 128; tex.height = 8
-  const tc = tex.getContext('2d')
-  for (let x = 0; x < 128; x++) {
-    const a = Math.random() * 0.1
-    tc.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a * 0.7})`
-    tc.fillRect(x, 0, 1, 8)
-  }
-  const pile = ctx.createPattern(tex, 'repeat')
-
-  const FOLDS = Math.max(8, W / 110)
-  const theta = (x, ph) => (x / W) * Math.PI * 2 * FOLDS + ph * 0.5
-  const fold = (x, ph) => { const t = theta(x, ph); return (Math.sin(t) + 0.4 * Math.sin(2.37 * t + 1.3) + 0.2 * Math.sin(5.1 * t + 0.4)) / 1.6 }
-  const slope = (x, ph) => { const t = theta(x, ph); return Math.max(-1, Math.min(1, (Math.cos(t) + 0.95 * Math.cos(2.37 * t + 1.3) + 1.02 * Math.cos(5.1 * t + 0.4)) / 2.4)) }
-
   const x0 = -2, x1 = W + 2
-  const yd = new Float32Array(M)
-  const hemPath = (off) => {
-    ctx.beginPath()
-    ctx.moveTo(x0, yd[0] - off)
-    for (let j = 0; j < M; j++) ctx.lineTo(x0 + ((j + 0.5) / M) * (x1 - x0), yd[j] - off)
-    ctx.lineTo(x1, yd[M - 1] - off)
-  }
 
-  const draw = (en, fade, ph) => {
+  // plain cloth: one flat colour with a soft shadow under the hem, no lines of any kind
+  const draw = (en, fade) => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, W, H)
     let maxY = 0
     for (let j = 0; j < M; j++) maxY = Math.max(maxY, y[j])
     if (maxY < 1) return                              // not released yet
-    const amp = (0.35 + 0.65 * en) * fade
-    const wob = 13 * sc * (0.3 + 0.7 * en) * fade
 
-    const gv = ctx.createLinearGradient(0, 0, 0, H)
-    const ns = Math.ceil(H / 24), top = Math.min(H * 0.3, 220)
-    for (let s = 0; s <= ns; s++) {
-      const yy = (s / ns) * H
-      const rip = Math.sin((yy * 0.016) / sc - ph * 2.2) * 0.05 * en * fade
-      const dark = Math.max(0, 1 - yy / top) * 0.24 * fade + Math.max(0, -rip)
-      const lite = Math.max(0, rip)
-      gv.addColorStop(s / ns, lite > dark ? `rgba(255,255,255,${(lite - dark).toFixed(3)})` : `rgba(0,0,0,${(dark - lite).toFixed(3)})`)
-    }
-
-    let maxD = 0
-    for (let j = 0; j < M; j++) {
-      const xc = x0 + ((j + 0.5) / M) * (x1 - x0)
-      yd[j] = y[j] + wob * fold(xc, ph) * Math.min(1, y[j] / 40)
-      maxD = Math.max(maxD, yd[j])
-    }
     const path = new Path2D()
     path.moveTo(x0, -30); path.lineTo(x1, -30)
-    path.lineTo(x1, yd[M - 1])
-    for (let j = M - 1; j >= 0; j--) path.lineTo(x0 + ((j + 0.5) / M) * (x1 - x0), yd[j])
-    path.lineTo(x0, yd[0])
+    path.lineTo(x1, y[M - 1])
+    for (let j = M - 1; j >= 0; j--) path.lineTo(x0 + ((j + 0.5) / M) * (x1 - x0), y[j])
+    path.lineTo(x0, y[0])
     path.closePath()
 
     ctx.save()
@@ -197,31 +159,10 @@ function hangCloth(el, rgb, lead, onSettle, onDone) {
     ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`
     ctx.fill(path)
     ctx.restore()
-
-    ctx.save()
-    ctx.clip(path)
-    const gp = ctx.createLinearGradient(x0, 0, x1, 0)
-    const ng = Math.max(4, Math.round((x1 - x0) / 6))
-    for (let s = 0; s <= ng; s++) {
-      const u = s / ng, x = x0 + u * (x1 - x0)
-      const sh = (0.6 * slope(x, ph) - 0.25 * fold(x, ph)) * amp
-      gp.addColorStop(u, sh > 0 ? `rgba(255,255,255,${(sh * 0.22).toFixed(3)})` : `rgba(0,0,0,${(-sh * 0.5).toFixed(3)})`)
-    }
-    ctx.fillStyle = gp; ctx.fillRect(x0, -30, x1 - x0, maxD + 60)
-    ctx.fillStyle = gv; ctx.fillRect(x0, -30, x1 - x0, maxD + 60)
-    ctx.globalAlpha = 0.9 * fade
-    ctx.fillStyle = pile; ctx.fillRect(x0, -30, x1 - x0, maxD + 60)
-    ctx.globalAlpha = 1
-    ctx.restore()
-
-    ctx.lineCap = 'butt'
-    hemPath(7);  ctx.lineWidth = 14;  ctx.strokeStyle = `rgba(0,0,0,${(0.26 * fade).toFixed(3)})`;      ctx.stroke()
-    hemPath(11); ctx.lineWidth = 2.5; ctx.strokeStyle = `rgba(255,255,255,${(0.3 * fade).toFixed(3)})`; ctx.stroke()
-    hemPath(0);  ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(0,0,0,${(0.35 * fade).toFixed(3)})`;      ctx.stroke()
   }
 
-  let raf = 0, tm = 0, last = performance.now(), accT = 0, simT = 0, e = 0, phase = 0, settleAt = 0
-  const finish = () => {                              // folds are gone: fade the flat cloth out over the new look
+  let raf = 0, tm = 0, last = performance.now(), accT = 0, simT = 0, e = 0, settleAt = 0
+  const finish = () => {                              // cloth has settled: fade the flat cloth out over the new look
     cv.style.transition = 'opacity .5s ease'
     cv.style.opacity = '0'
     tm = setTimeout(() => { cv.remove(); onDone?.() }, 520)
@@ -235,7 +176,6 @@ function hangCloth(el, rgb, lead, onSettle, onDone) {
     for (let k = 0; k < M; k++) { minY = Math.min(minY, y[k]); if (simT >= delay[k]) { sv += Math.abs(v[k]); n++ } }
     const avgV = n ? sv / n : 0
     e = Math.max(e * Math.exp(-dtSim / 0.4), Math.min(1, avgV / (1500 * sc)))
-    phase += dtSim * 4 * e
     if (!settleAt && ((simT > lead + 1900 && minY > H - 40 && avgV < 60 * sc) || simT > lead + 7000)) { settleAt = now; onSettle?.() }
     let fade = 1
     if (settleAt) {
@@ -243,7 +183,7 @@ function hangCloth(el, rgb, lead, onSettle, onDone) {
       fade = 1 - p * p * (3 - 2 * p)
       if (p >= 1) { finish(); return }
     }
-    draw(e, fade, phase)
+    draw(e, fade)
     raf = requestAnimationFrame(frame)
   }
   raf = requestAnimationFrame(frame)
